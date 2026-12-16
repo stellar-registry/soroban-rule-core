@@ -217,7 +217,7 @@ read at commit `ddc327eb`) checks signers in two ways:
 OpenZeppelin has more than this model expresses:
 
 - its caller names one rule per context (`context_rule_ids`); here `allows` and `allows_all` accept a context when some rule allows it, and `check_auth` takes one rule per context as OpenZeppelin does ([Milestone 2: caps on rules](#milestone-2-caps-on-rules));
-- a `Default` context type that matches any contract, and contract-creation rules, which have no counterpart here; its `valid_until` expiry is [Milestone 4](#milestone-4-the-rule-model-perch-lowers-to)'s;
+- a `Default` context type that matches any context, whose nearest counterpart here is `Target::AnyExcept`, a rule target on every contract but a list, which unlike `Default` never matches a contract creation; and contract-creation rules, which have no counterpart here; its `valid_until` expiry is [Milestone 4](#milestone-4-the-rule-model-perch-lowers-to)'s;
 - duplicate external signers found through the verifier's canonical key (`batch_canonicalize_key`) when a rule is installed, where here two external signers are the same signer only when their bytes are equal;
 - the `weighted_threshold` policy, which gives signers weights and has no counterpart here, and `spending_limit`, whose counterpart is a rule's cap.
 

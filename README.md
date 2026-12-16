@@ -10,16 +10,17 @@ translation equal to the model. Conformance vectors computed by the model let
 other implementations test against the same verdicts.
 
 A rule names its target (one contract, or every contract but a list), the
-functions it matches there (a list, or every function but a list), conditions on that call's arguments, a list of signers, a
-threshold and, optionally, a spending cap, a last ledger and the generation it
-was issued under. An authorization carries the signers it authenticated, and a
-rule's signer requirement holds when at least its threshold of distinct rule
-signers are among them. A rule set allows a call when some rule allows it, and
-allows a batch (every context of a Soroban authorization tree, under one list
-of authenticated signers) when it allows each one. A holder narrows a rule set
-in ten ways: drop a rule, add a condition to a rule, remove functions from a
-rule, restrict a rule's functions to a list, remove signers from a rule, raise
-a rule's threshold, add a cap to a rule, lower a cap's limit, lengthen a cap's
+functions it matches there (a list, or every function but a list), conditions
+on that call's arguments, a list of signers, a threshold and, optionally, a
+spending cap, a last ledger and the generation it was issued under. An
+authorization carries the signers it authenticated, and a rule's signer
+requirement holds when at least its threshold of distinct rule signers are
+among them. A rule set allows a call when some rule allows it, and allows a
+batch (every context of a Soroban authorization tree, under one list of
+authenticated signers) when it allows each one. A holder narrows a rule set in
+ten ways: drop a rule, add a condition to a rule, remove functions from a rule,
+restrict a rule's functions to a list, remove signers from a rule, raise a
+rule's threshold, add a cap to a rule, lower a cap's limit, lengthen a cap's
 period, or give a rule an earlier last ledger.
 
 A spending cap bounds what one rule may spend: at most `limit` within `period`
