@@ -11,7 +11,8 @@ one rule per document rule (`Doc.lowerRule`), then the recovery rule
 (`recoveryRule`) when `d` configures recovery. A document rule lowers to
 
 * its scope's contract, or `acct` for a self-admin scope; for an any-contract
-  scope, every contract except the document's excluded set (`Doc.excluded`);
+  scope, every contract except those the recovery configuration names
+  (`Doc.recoveryContracts`), `acct` included;
 * its functions, or the wildcard when it lists none; a capped rule's functions
   are `transfer` when the rule covers it and none otherwise; an any-contract
   rule's functions are these without `anyContractExcludedFunctions`;
@@ -37,6 +38,11 @@ when a rule has a self-admin scope, an any-contract scope, or a contract
 scope on `acct` or on a contract of `ex`. `Doc.excluded admin acct` is the
 excluded set the admin document gives: the account, its recovery controller,
 and its zero-knowledge factor's adapter and pool.
+
+`managesAccount r acct` reads a lowered rule as Perch's anti-brick check does:
+whether it lets its signers manage the account with nothing else asked of them,
+for good. A self-admin admin rule and an any-contract admin rule
+(`Rule.isAdmin`) both lower to one.
 -/
 
 namespace RuleCore.Document
@@ -110,7 +116,7 @@ def lastLedger (x : UInt32) : UInt32 :=
 
 /-- The rule document rule `r` lowers to on `acct`, carrying `gen`. -/
 def Doc.lowerRule (d : Doc) (acct : Bytes) (gen : Option UInt64) (r : Rule) : Chain.Rule where
-  target := r.scope.targetOn acct (d.excluded acct)
+  target := r.scope.targetOn acct d.recoveryContracts
   functions := r.lowerFunctions
   conds := r.lowerConds acct
   signers := d.named r.principals
@@ -138,6 +144,27 @@ def Doc.recoveryRules (d : Doc) (acct : Bytes) : Chain.RuleSet :=
   | some _ => [recoveryRule acct]
   | none => []
 
+/-- Whether the functions `fs` match every function of the account: the
+wildcard, excluding at most functions of `anyContractExcludedFunctions`, none
+of which the account exposes. -/
+def coversAccount (fs : Chain.Functions) : Bool :=
+  match fs with
+  | .anyExcept removed => removed.all fun f => decide (f ∈ anyContractExcludedFunctions)
+  | .only _ => false
+
+/-- Whether the chain rule `r` lets its signers manage the account `acct`
+with nothing else asked of them, for good (`manages_account`): its target
+holds the account; its functions are the wildcard, excluding at most
+functions of `anyContractExcludedFunctions`, none of which the account
+exposes; it has no condition, cap, last ledger, generation or root
+constraint; and it asks for every one of its signers, of which it has at
+least one. The lowering of an admin rule is one (`Doc.lowerRule_managesAccount`). -/
+def managesAccount (r : Chain.Rule) (acct : Bytes) : Bool :=
+  decide (acct ∈ r.target) && coversAccount r.functions &&
+  r.authRoot.isNone && r.cap.isNone && r.validUntil.isNone && r.generation.isNone &&
+  r.conds.isEmpty && decide (1 ≤ r.threshold.toNat) &&
+  decide (r.threshold.toNat = r.signers.length)
+
 /-- The rules the admin document `d` lowers to on `acct`. -/
 def Doc.lower (d : Doc) (acct : Bytes) : Chain.RuleSet :=
   d.lowerRules acct none ++ d.recoveryRules acct
@@ -161,13 +188,13 @@ inductive ScopeError where
   /-- It configures recovery. -/
   | recoveryConfigured
   /-- A rule applies to the account or to a contract of the excluded set, or
-  to every contract but those. -/
+  has an any-contract scope, which reaches the account. -/
   | excludedScope
   deriving DecidableEq, Repr
 
 /-- Whether scope `s` applies to `acct` or to a contract of `ex`, or is an
-any-contract scope, which a scoped document may not have: a grant names its
-contracts. -/
+any-contract scope, which a scoped document may not have: it reaches the
+account, and a grant names its contracts. -/
 def Scope.excludedBy (s : Scope) (acct : Bytes) (ex : List Bytes) : Bool :=
   match s with
   | .selfAdmin => true

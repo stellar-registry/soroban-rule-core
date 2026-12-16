@@ -8,8 +8,9 @@
 //! a self-admin scope or by its address, and every contract of the excluded
 //! set, which [`excluded`] takes from the admin document: the account, its
 //! recovery controller, and the adapter and pool of its zero-knowledge
-//! factor. An any-contract scope is refused too: it reaches every contract
-//! outside its own document's excluded set, and a grant names its contracts.
+//! factor. An any-contract scope is refused too: it reaches the account and
+//! every contract outside its document's recovery configuration, which only
+//! the admin rule may, and a grant names its contracts.
 
 use alloc::vec::Vec;
 
@@ -25,6 +26,23 @@ pub enum ScopeError {
     /// A rule applies to the account or to a contract of the excluded set,
     /// or has an any-contract scope.
     ExcludedScope,
+}
+
+/// The contracts the recovery configuration of `d` names: when it has one,
+/// its controller and, when that has a zero-knowledge factor, the factor's
+/// adapter and pool. An any-contract rule of `d` applies to every contract
+/// but these.
+#[must_use]
+pub fn recovery_contracts(d: &Doc) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    if let Some(rc) = &d.recovery {
+        out.push(bytes_copy(&rc.controller));
+        if let Some(z) = &rc.zk {
+            out.push(bytes_copy(&z.adapter));
+            out.push(bytes_copy(&z.pool));
+        }
+    }
+    out
 }
 
 /// The excluded set of the admin document `admin` on `account`: the account,
@@ -45,7 +63,8 @@ pub fn excluded(admin: &Doc, account: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// Whether scope `s` may not appear in a scoped document: it applies to
-/// `account` or to a contract of `excluded`, or it is an any-contract scope.
+/// `account` or to a contract of `excluded`, or it is an any-contract scope,
+/// which reaches the account.
 fn scope_excluded(s: &Scope, account: &[u8], excluded: &[Vec<u8>]) -> bool {
     match s {
         Scope::SelfAdmin => true,

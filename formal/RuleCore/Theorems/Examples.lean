@@ -127,19 +127,20 @@ example : RuleSet.restrictFunctions [anyCall] 0 [transfer] =
     .ok [{ anyCall with functions := .only [transfer] }] :=
   rfl
 
-def account : Bytes := [0x01, 0x01]
+def pool : Bytes := [0x01, 0x01]
 def controller : Bytes := [0x02, 0x02]
 
-/-- Every function of every contract but the account and its controller. -/
+/-- Every function of every contract but a recovery controller and a pool, as
+an any-contract rule's target leaves them out. -/
 def anyContract : Rule :=
-  { anyCall with target := .anyExcept [account, controller] }
+  { anyCall with target := .anyExcept [pool, controller] }
 
 /-- It allows a call to a contract it was never told about. -/
 example : RuleSet.allows [anyContract] (.call [0x33] transfer []) [] = true := by
   decide
 
 /-- It allows no call to an excluded contract. -/
-example : RuleSet.allows [anyContract] (.call account transfer []) [] = false := by
+example : RuleSet.allows [anyContract] (.call pool transfer []) [] = false := by
   decide
 
 example : RuleSet.allows [anyContract] (.call controller [0x00] []) [] = false := by
@@ -147,7 +148,7 @@ example : RuleSet.allows [anyContract] (.call controller [0x00] []) [] = false :
 
 /-- Contracts compare exactly: an extension of an excluded contract is not
 excluded. -/
-example : RuleSet.allows [anyContract] (.call (account ++ [0x00]) transfer []) [] = true := by
+example : RuleSet.allows [anyContract] (.call (pool ++ [0x00]) transfer []) [] = true := by
   decide
 
 /-- It allows no creation. -/

@@ -23,9 +23,11 @@ authorization. It does not mention the lowering.
 
 * A rule applies to calls to its scope's contract, the account itself for a
   self-admin scope (OpenZeppelin's `CallContract` context rule type). An
-  any-contract rule applies to calls to every contract except the document's
-  excluded set (`Doc.excluded`): the account, its recovery controller, and its
-  zero-knowledge factor's adapter and pool.
+  any-contract rule applies to calls to every contract except those the
+  document's recovery configuration names (`Doc.recoveryContracts`): its
+  recovery controller and its zero-knowledge factor's adapter and pool. The
+  account itself is one it applies to: an any-contract rule is for the
+  account's admin rule (`Rule.isAdmin`).
 * Its functions are those it lists, or every function when it lists none
   (Perch's `FnIn` program leaf, absent when the rule lists none). An
   any-contract rule never covers a guardian approval or a token-admin function
@@ -73,9 +75,9 @@ inductive Scope where
   | contract (address : Bytes)
   /-- Calls to the account itself. -/
   | selfAdmin
-  /-- Calls to every contract except the account and the contracts its
-  recovery configuration names, and to every function except the guardian
-  approvals and token-admin functions. -/
+  /-- Calls to every contract except the contracts the recovery
+  configuration names, the account itself included, and to every function
+  except the guardian approvals and token-admin functions. -/
   | anyContract
   deriving DecidableEq, Repr
 
@@ -216,10 +218,21 @@ def Doc.signed (d : Doc) (p : Principals) (auth : List Signer) : Bool :=
 
 /-! ## Meaning without time -/
 
+/-- The contracts the recovery configuration of `d` names: its controller and
+its zero-knowledge factor's adapter and pool. An any-contract rule of `d`
+applies to every contract but these. -/
+def Doc.recoveryContracts (d : Doc) : List Bytes :=
+  match d.recovery with
+  | none => []
+  | some rc =>
+    rc.controller ::
+      match rc.zk with
+      | none => []
+      | some z => [z.adapter, z.pool]
+
 /-- The excluded set of the admin document `admin` on `acct`: the account,
-its recovery controller, and its zero-knowledge factor's adapter and pool. An
-any-contract rule applies to no contract of it, and a scoped document issued
-under `admin` names none. -/
+its recovery controller, and its zero-knowledge factor's adapter and pool. A
+scoped document issued under `admin` names none of it. -/
 def Doc.excluded (admin : Doc) (acct : Bytes) : List Bytes :=
   acct ::
     match admin.recovery with
@@ -230,8 +243,8 @@ def Doc.excluded (admin : Doc) (acct : Bytes) : List Bytes :=
         | none => []
         | some z => [z.adapter, z.pool]
 
-/-- The contracts a rule of scope `s` applies to on the account `acct` whose
-document's excluded set is `ex`. -/
+/-- The contracts a rule of scope `s` applies to on the account `acct`, `ex`
+the contracts its document's recovery configuration names. -/
 def Scope.targetOn (s : Scope) (acct : Bytes) (ex : List Bytes) : Target :=
   match s with
   | .contract a => .contract a
@@ -254,7 +267,7 @@ def Pred.holds (acct : Bytes) : Pred → Option Val → Bool
   | .u32Eq v, arg => decide (arg = some (.other (u32Xdr v)))
 
 /-- Whether rule `r` covers a call to `function` of `contract`, on the account
-`acct` whose document's excluded set is `ex`. -/
+`acct`, `ex` the contracts its document's recovery configuration names. -/
 def Rule.covers (r : Rule) (acct : Bytes) (ex : List Bytes) (contract function : Bytes) :
     Bool :=
   decide (contract ∈ r.scope.targetOn acct ex) &&
@@ -285,13 +298,32 @@ def Doc.ruleAllows (d : Doc) (acct : Bytes) (r : Rule) (c : Context) (auth : Lis
     Bool :=
   match c with
   | .call contract function args =>
-    r.covers acct (d.excluded acct) contract function && r.argsHold acct args &&
+    r.covers acct d.recoveryContracts contract function && r.argsHold acct args &&
       d.signed r.principals auth
   | .create _ => false
 
 /-- Whether some rule of `d` allows `c` under `auth`. -/
 def Doc.allows (d : Doc) (acct : Bytes) (c : Context) (auth : List Signer) : Bool :=
   d.rules.any fun r => d.ruleAllows acct r c auth
+
+/-! ## The admin rule -/
+
+/-- Whether document rule `r` is an admin rule (`is_admin_rule`): scoped to
+the account itself or to every contract, with `all` principals naming at least
+one id, and no function list, argument predicates, not-after ledger, cap or
+root constraint. Perch keeps one in every account document, and refuses an
+any-contract rule that is not one, since an any-contract rule reaches the
+account. A `threshold` rule asking all of its signers is not an admin rule. -/
+def Rule.isAdmin (r : Rule) : Bool :=
+  (match r.scope with
+    | .contract _ => false
+    | .selfAdmin => true
+    | .anyContract => true) &&
+  (match r.principals with
+    | .all ids => !ids.isEmpty
+    | .threshold _ _ => false) &&
+  r.functions.isNone && r.args.isNone && r.notAfterLedger.isNone && r.cap.isNone &&
+  r.authRoot.isNone
 
 /-! ## Authorization -/
 

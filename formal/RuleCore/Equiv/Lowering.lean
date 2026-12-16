@@ -14,13 +14,15 @@ The translated lowering (`rule_eval.lowering` and `rule_eval.scoped` in
 * `lower_scoped_eq`: the translated `lower_scoped` returns `ok` of the result
   denoting `Doc.lowerScoped`, refusals included, under `LowerRoom`;
 * `excluded_eq`: the translated `excluded` returns `ok` of byte strings
-  denoting `Doc.excluded`.
+  denoting `Doc.excluded`;
+* `recovery_contracts_eq`: the translated `recovery_contracts` returns `ok` of
+  byte strings denoting `Doc.recoveryContracts`.
 
 `ok` rules out both a panic and divergence, so these also prove that the
 lowering terminates and never panics. The steps are proven one by one: the
 names `transfer` and `apply_doc` (`transfer_eq`, `apply_doc_eq`), the `u32` XDR
 (`u32_xdr_eq`), signer resolution (`resolve_eq`, `named_eq`), the threshold
-(`threshold_of_eq`), the target (`target_of_eq`, with `excluded_eq`), the
+(`threshold_of_eq`), the target (`target_of_eq`, with `recovery_contracts_eq`), the
 functions (`any_contract_excluded_functions_eq`, `rule_functions_eq`,
 `lower_functions_eq`), the conditions (`strings_within_eq`, `lower_pred_eq`,
 `lower_args_eq`, `lower_conds_eq`), the cap and the last ledger (`lower_cap_eq`,
@@ -586,6 +588,34 @@ theorem excluded_eq (admin : rule_eval.document.Doc) (account : Slice Std.U8) :
       · simp [h4v, h3v, h2v, h1v, Document.Doc.excluded, denoteDoc, hrc, denoteRecovery, hz,
           denoteZk, denoteBytes]
 
+/-- The translated `recovery_contracts` returns the contracts the recovery
+configuration names. -/
+theorem recovery_contracts_eq (d : rule_eval.document.Doc) :
+    ∃ out, rule_eval.scoped.recovery_contracts d = ok out ∧
+      out.val.map denoteBytes = (denoteDoc d).recoveryContracts := by
+  cases hrc : d.recovery with
+  | none =>
+    refine ⟨alloc.vec.Vec.new _, ?_, ?_⟩
+    · simp [rule_eval.scoped.recovery_contracts, hrc]
+    · simp [Document.Doc.recoveryContracts, denoteDoc, hrc]
+  | some rc =>
+    obtain ⟨o1, h1, h1v⟩ := push_eq (alloc.vec.Vec.new (alloc.vec.Vec Std.U8)) rc.controller
+      (by simp; scalar_tac)
+    cases hz : rc.zk with
+    | none =>
+      refine ⟨o1, ?_, ?_⟩
+      · simp only [rule_eval.scoped.recovery_contracts, bytes_copy_eq, vec_deref_mk, h1, hrc,
+          hz, bind_ok]
+      · simp [h1v, Document.Doc.recoveryContracts, denoteDoc, hrc, denoteRecovery, hz]
+    | some z =>
+      obtain ⟨o2, h2, h2v⟩ := push_eq o1 z.adapter (by rw [h1v]; simp; scalar_tac)
+      obtain ⟨o3, h3, h3v⟩ := push_eq o2 z.pool (by rw [h2v, h1v]; simp; scalar_tac)
+      refine ⟨o3, ?_, ?_⟩
+      · simp only [rule_eval.scoped.recovery_contracts, bytes_copy_eq, vec_deref_mk, h1, h2, h3,
+          hrc, hz, bind_ok]
+      · simp [h3v, h2v, h1v, Document.Doc.recoveryContracts, denoteDoc, hrc, denoteRecovery, hz,
+          denoteZk]
+
 /-! ## One rule -/
 
 theorem lower_cap_eq (cap : Option rule_eval.document.DocCap) :
@@ -615,7 +645,7 @@ rule to, for a document whose declared signers are those `signers` denotes. -/
 theorem lower_rule_eq {d : Document.Doc} {signers : Slice rule_eval.document.SignerDecl}
     (hs : d.signers = signers.val.map denoteDecl) (r : rule_eval.document.DocRule)
     (account : Slice Std.U8) (ex : Slice (alloc.vec.Vec Std.U8))
-    (hex : ex.val.map denoteBytes = d.excluded (bytesOf account.val)) (gen : Option Std.U64)
+    (hex : ex.val.map denoteBytes = d.recoveryContracts) (gen : Option Std.U64)
     (hroom : ArgsRoom r) :
     ∃ r', rule_eval.lowering.lower_rule r signers account ex gen = ok r' ∧
       denoteRule r' = d.lowerRule (bytesOf account.val) (gen.map denoteU64) (denoteDocRule r) := by
@@ -654,7 +684,7 @@ theorem lower_rule_eq {d : Document.Doc} {signers : Slice rule_eval.document.Sig
 theorem lower_each_loop_eq {d : Document.Doc} {signers : Slice rule_eval.document.SignerDecl}
     (hs : d.signers = signers.val.map denoteDecl) (rules : Slice rule_eval.document.DocRule)
     (account : Slice Std.U8) (ex : Slice (alloc.vec.Vec Std.U8))
-    (hex : ex.val.map denoteBytes = d.excluded (bytesOf account.val)) (gen : Option Std.U64)
+    (hex : ex.val.map denoteBytes = d.recoveryContracts) (gen : Option Std.U64)
     (hroom : ∀ r ∈ rules.val, ArgsRoom r)
     (out : alloc.vec.Vec rule_eval.rule.Rule) (i : Usize) (h : out.val.length ≤ i.val) :
     ∃ out', rule_eval.lowering.lower_each_loop rules signers account ex gen out i = ok out' ∧
@@ -679,7 +709,7 @@ theorem lower_rules_eq (doc : rule_eval.document.Doc) (account : Slice Std.U8)
     (gen : Option Std.U64) (hroom : ∀ r ∈ doc.rules.val, ArgsRoom r) :
     ∃ out, rule_eval.lowering.lower_rules doc account gen = ok out ∧
       denoteRules out.val = (denoteDoc doc).lowerRules (bytesOf account.val) (gen.map denoteU64) := by
-  obtain ⟨ex, hex, hexv⟩ := excluded_eq doc account
+  obtain ⟨ex, hex, hexv⟩ := recovery_contracts_eq doc
   obtain ⟨out, h, hv⟩ := lower_each_loop_eq (d := denoteDoc doc)
     (signers := alloc.vec.Vec.deref doc.signers) (by simp [denoteDoc])
     (alloc.vec.Vec.deref doc.rules) account (alloc.vec.Vec.deref ex) (by simpa using hexv) gen

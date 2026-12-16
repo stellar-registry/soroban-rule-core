@@ -89,10 +89,11 @@ each is trusted to match the Rust item.
 | `Deref` of `Vec<T>` to `&[T]` | `alloc.vec.Vec.deref` | The same list. |
 | `DerefMut` of `Vec<T>` to `&mut [T]` | `alloc.vec.Vec.deref_mut` | The same list, and a function that rebuilds the vector from the slice written back. Called in `check_auth` to charge a record in place, and in the budget's charging walk to charge a node of the copied tree. |
 | `<[T]>::len` | `Slice.len` | The list's length. |
+| `<[T]>::is_empty` | `core.slice.Slice.is_empty` | Whether the list's length is 0. `is_admin_rule` asks it of a rule's ids, and `manages_account` of a rule's conditions. |
 | `s[i]` on a slice (`Index<usize>`) | `Slice.index_usize` | Element `i`, or `fail` when `i` is out of range. |
 | `<[T]>::get(i)` | `core.slice.Slice.get` with `core.slice.index.SliceIndexUsizeSlice` | `some` element `i`, or `none` when `i` is out of range. Called on a rule's arguments (a condition's, and a cap's amount), on a string argument's bytes in `bytes_starts_with`, on the rules in `raise_threshold`, the cap steps, `lower_valid_until` and both of `check_auth`'s passes over choices, on an authorization's choices, and on the tree's nodes in the budget's walks and in `refill`. |
 | `<[T]>::get_mut(i)` | `core.slice.Slice.get_mut` with `core.slice.index.SliceIndexUsizeSlice` | `some` element `i` and a function that writes a new element back at `i` (`Slice.set_opt`), or `none` and the slice unchanged when `i` is out of range. Called in `check_auth` on the copied records, and in the budget's charging walk on the copied tree. |
-| `u32 as usize` | `UScalar.cast` | The same value. Lossless because `usize` has at least 32 bits. Widens indices (an authorization's choices, a cap's `amount_arg` and the budget's node and parent indices included), in `signers_met` the threshold, and `u32::MAX` into `MAX_NODES` and in the lowering's `threshold_of`. |
+| `u32 as usize` | `UScalar.cast` | The same value. Lossless because `usize` has at least 32 bits. Widens indices (an authorization's choices, a cap's `amount_arg` and the budget's node and parent indices included), in `signers_met` and `manages_account` the threshold, and `u32::MAX` into `MAX_NODES` and in the lowering's `threshold_of`. |
 | `u32 as u8`, `usize as u32` | `UScalar.cast` | The value modulo `2^8` or `2^32`. The lowering casts only a `u32` below 256 and a signer count of at most `u32::MAX`, so no value changes. |
 | `/` and `%` on `u32` | `UScalar.div`, `UScalar.rem` | The quotient and the remainder, `fail` on a zero divisor. `u32_xdr` divides and takes remainders by the constants 16,777,216, 65,536 and 256. |
 | `[u8; N]` and `[Vec<u8>; 1]` literals, and their coercion to slices | `Array.make`, `Array.to_slice` | An array of the listed elements, and the slice of the same list. The lowering builds the names `transfer` and `apply_doc`, the names an any-contract rule never matches, a `u32`'s XDR and the recovery rule's function list from them. |
@@ -108,7 +109,7 @@ each is trusted to match the Rust item.
 | `Option<T>` (`Some`, `None`) | Lean's `Option` | The two-constructor inductive. |
 | `u32::saturating_sub` | `core.num.U32.saturating_sub` | The difference when it is not negative, `0` otherwise. The cap check takes its cutoff with it, and the lowering a last ledger. |
 | `usize::BITS` | `core.num.Usize.BITS` | `System.Platform.numBits`, as a `U32`. |
-| `<`, `>` and `>=` on `u32` | the order of `U32` | On the values. `lengthen_cap_period` compares periods with `<`, `cap_valid` the period with `> 0`, `check_auth` a rule's last ledger with the current one with `<`, `lower_valid_until` a new last ledger with the current one with `>`, and the budget's walks a parent index with the current one with `>=`. |
+| `<`, `>` and `>=` on `u32` | the order of `U32` | On the values. `lengthen_cap_period` compares periods with `<`, `cap_valid` the period with `> 0`, `check_auth` a rule's last ledger with the current one with `<`, `lower_valid_until` a new last ledger with the current one with `>`, the budget's walks a parent index with the current one with `>=`, and `manages_account` a rule's threshold with 1 with `>=`. |
 | `const _: () = assert!(usize::BITS >= 32)` | `massert` | `ok ()` when the condition holds, `fail` otherwise. |
 
 `==` on `bool` and `!` translate to Lean's own `Bool` equality and negation,
@@ -211,6 +212,15 @@ of its readings come from outside the document:
 - a shell gives a `u32` argument as `Val::Other` of its `ScVal` XDR, and `u32Xdr` is that XDR;
 - a capped rule's spends are charged with the cap model, which mirrors OpenZeppelin's spending-limit policy with the differences `ARCHITECTURE.md` records;
 - the recovery rule's calls are checked by the recovery controller against its own state, which the meaning takes as a parameter `ctl`. The lowering's recovery rule allows every `apply_doc` on the account, which over-approximates every controller check that allows only `apply_doc` calls (`Doc.lower_checkAuth_of_check`).
+
+What an admin rule is (`Rule.isAdmin`, `is_admin_rule`) and what it is for a
+lowered rule to manage the account (`managesAccount`, `manages_account`) are
+part of the specification too: a shell that keeps an admin rule installed, and
+refuses an any-contract rule that is not one, by these checks relies on them
+saying what its own validation means. Both accept either shape of the admin
+rule, a self-admin rule and an any-contract rule. That an any-contract rule
+manages the account rests on the stated rule
+[the account exposes none of the excluded functions](#the-account-exposes-none-of-the-excluded-functions).
 
 ## The Soroban models
 
@@ -356,6 +366,22 @@ capped rule's amount condition. `lower_full` proves the rule exact for the
 rules: on a document configuring recovery with `Usize.max` rules, the
 translated `lower` fails. In Rust a `Vec<DocRule>` or `Vec<ArgConstraint>`
 holds at most `isize::MAX` bytes, so it never reaches that length.
+
+### The account exposes none of the excluded functions
+
+An any-contract rule leaves out the guardian approvals and the token-admin
+functions (`any_contract_excluded_functions`: `submit_guardian`,
+`approve_change`, `mint`, `clawback`, `set_admin` and `set_authorized`) on
+every contract, the account included. So on the account it allows every call
+the self-admin rule allows only if the account exposes none of those six
+names. That is assumed, not proven: Perch's smart account exposes none of them,
+and Perch asserts it in a test. The theorems state what an admin rule allows
+on the account for every function outside the six (`managesAccount_allows`,
+`Doc.adminRule_allows`, `Doc.lower_allows_adminRule`,
+`Doc.adminSurvives_anyContract_only`), and `manages_account` accepts a rule
+whose wildcard leaves out only some of the six. That this covers every call to
+the account rests on this rule. An account that exposed one of the six would
+leave calls to it to a self-admin rule or a contract rule on the account.
 
 ### The empty batch
 

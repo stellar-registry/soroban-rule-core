@@ -734,7 +734,10 @@ it lowers to. The verdicts are the document's own (`Doc.checkAuth`), written
 from Perch's specification, not the lowering's: an implementation that lowers
 the document and checks the authorizations with its own evaluator, Perch's
 `compile_doc`, `apply_doc` and `check_auth` among them, should reach the same
-ones. Every file is one JSON object; object fields appear in the order below.
+ones. Every admin document keeps an admin rule, a constraint-free `all` rule
+scoped to the account itself or to every contract, and has no any-contract
+rule that is not one, as Perch's validation requires. Every file is one JSON
+object; object fields appear in the order below.
 
 ```json
 {
@@ -813,8 +816,8 @@ accepts or refuses, and the records stay as they were.
 | `document-predicates`, `document-thresholds` | `is-self`, `address-eq` and `u32-eq`; `all` and `threshold` principals. |
 | `document-with-recovery` | A document configuring recovery: the recovery rule lowered last, one record per installed rule. |
 | `document-scoped-issued` | A scoped document in its generation and after it moves on. |
-| `document-any-contract` | An any-contract rule: another contract allowed under its signer; the account, the controller, the adapter and the pool refused; each guardian approval and token-admin function refused on any contract; refused without its signer; the admin rule still reaches the account. |
-| `document-any-contract-listed` | An any-contract rule listing `play` and `mint`, with no recovery: only `play`, on every contract but the account. |
+| `document-any-contract` | Both shapes of the admin rule: under the any-contract rule's signer, the account and any other contract allowed; the controller, the adapter and the pool refused; each guardian approval and token-admin function refused on any contract, the account included; refused without its signer; the self-admin rule still reaches the account. |
+| `document-any-contract-only` | Admin survives with only the merged rule: an admin document whose one rule is an any-contract admin rule reaches every function of the account but the guardian approvals and token-admin functions, `apply_doc` included, under its signer and not without it, and no contract of the recovery configuration. |
 | `document-scoped-self-admin`, `document-scoped-account`, `document-scoped-controller`, `document-scoped-adapter`, `document-scoped-pool`, `document-scoped-recovery`, `document-scoped-any-contract` | Each refusal of the scoped lowering. |
 
 `document-random-00.json` to `document-random-39.json` are the randomized

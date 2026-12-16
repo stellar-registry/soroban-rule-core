@@ -1011,8 +1011,9 @@ claims:
       rule lowers to allows exactly the contexts the document rule allows
       under every authenticated signer list, written from Perch's
       specification (contract or self-admin scope, or an any-contract scope
-      on every contract but the document's excluded set and every function
-      but the guardian approvals and token-admin functions; function list or
+      on every contract but those the recovery configuration names, the
+      account included, and every function but the guardian approvals and
+      token-admin functions; function list or
       every function, transfer only with an i128 at argument 2 for a capped rule,
       each argument predicate as Perch's program leaves read it, all or
       at least m of the named signers); the rules a document's rules lower to
@@ -1067,22 +1068,62 @@ claims:
 
   - id: document.any-contract
     claim: >-
-      An any-contract rule lowers to every contract except the document's
-      excluded set (the account, its recovery controller, and its
-      zero-knowledge adapter and pool), whatever its functions, conditions
-      and signers: the rule it lowers to allows no call to the account or to
-      a contract of that set, and no call to a guardian approval
+      An any-contract rule lowers to every contract except those the
+      document's recovery configuration names (its recovery controller and
+      its zero-knowledge adapter and pool), the account included unless the
+      recovery configuration names it; the excluded set is the account and
+      those contracts. Whatever its functions, conditions and signers, the
+      rule it lowers to allows no call to a contract the recovery
+      configuration names, and no call to a guardian approval
       (submit_guardian, approve_change) or a token-admin function (mint,
-      clawback, set_admin, set_authorized) on any contract, whether the rule
-      lists it or not; like every rule, it allows no contract creation.
+      clawback, set_admin, set_authorized) on any contract, the account
+      included, whether the rule lists it or not; like every rule, it allows
+      no contract creation.
     status: proven
     evidence:
       - theorem: RuleCore.Document.Doc.lowerRule_anyContract_target
       - theorem: RuleCore.Document.Doc.lowerRule_anyContract_excluded
       - theorem: RuleCore.Document.Doc.lowerRule_anyContract_account
       - theorem: RuleCore.Document.Doc.lowerRule_anyContract_function
+      - theorem: RuleCore.Document.Doc.excluded_eq_cons
       - theorem: RuleCore.Chain.Rule.allows_excluded_false
       - theorem: RuleCore.Chain.Rule.allows_create
+
+  - id: document.admin-rule
+    claim: >-
+      An admin rule is a constraint-free rule with all principals naming at
+      least one id, scoped to the account itself (a self-admin rule) or to
+      every contract (an any-contract rule); a lowered rule manages the
+      account when its target holds the account, its functions are the
+      wildcard leaving out at most the guardian approvals and token-admin
+      functions, it has no condition, cap, last ledger, generation or root
+      constraint, and it asks for every one of at least one signer. On the
+      account such a rule allows every call outside those functions exactly
+      when its signers authorize. A valid admin rule of either shape whose
+      principals name a declared signer lowers to a rule that manages the
+      account, unless it is an any-contract rule and the recovery
+      configuration names the account; so admin survives in a document whose
+      only admin rule is an any-contract rule, with no self-admin rule, and
+      its lowering allows every call to the account outside those functions,
+      apply_doc included, that the rule's signers authorize. Only a
+      self-admin rule, an any-contract rule or a contract rule on the account
+      lowers to a rule that allows a call to the account, so when every
+      any-contract rule is an admin rule, only admin rules, self-admin rules
+      and contract rules on the account reach it.
+    status: proven
+    assumes: [trusted.document-meaning, rule.account-functions]
+    evidence:
+      - theorem: RuleCore.Document.Rule.isAdmin_iff
+      - theorem: RuleCore.Document.managesAccount_iff
+      - theorem: RuleCore.Document.managesAccount_allows
+      - theorem: RuleCore.Document.Doc.lowerRule_managesAccount
+      - theorem: RuleCore.Document.Doc.lower_adminSurvives
+      - theorem: RuleCore.Document.Doc.adminRule_allows
+      - theorem: RuleCore.Document.Doc.lower_allows_adminRule
+      - theorem: RuleCore.Document.Doc.adminSurvives_anyContract_only
+      - theorem: RuleCore.Document.applyDoc_not_mem_excludedFunctions
+      - theorem: RuleCore.Document.Doc.lowerRule_allows_account
+      - theorem: RuleCore.Document.Doc.lowerRules_allows_account
 
   - id: document.recovery-over-approximation
     claim: >-
@@ -1590,7 +1631,9 @@ claims:
       denoting the model's lowering, under the stated rule LowerRoom; the
       translated lower_scoped returns ok of the result denoting the model's
       scoped lowering, its refusals included; the translated excluded returns
-      ok of byte strings denoting the model's excluded set; so the lowering
+      ok of byte strings denoting the model's excluded set, and the translated
+      recovery_contracts of those denoting the contracts the recovery
+      configuration names; so the lowering
       terminates and never panics. Each step is proven: the names transfer
       and apply_doc, the u32 XDR, signer resolution, the threshold, the
       target, the functions (an any-contract rule's without the excluded
@@ -1605,6 +1648,7 @@ claims:
       - theorem: RuleCore.Equiv.lower_eq
       - theorem: RuleCore.Equiv.lower_scoped_eq
       - theorem: RuleCore.Equiv.excluded_eq
+      - theorem: RuleCore.Equiv.recovery_contracts_eq
       - theorem: RuleCore.Equiv.lower_full
       - theorem: RuleCore.Equiv.transfer_eq
       - theorem: RuleCore.Equiv.apply_doc_eq
@@ -1966,12 +2010,11 @@ claims:
   - id: extracted.any-contract
     claim: >-
       On the translated functions: the rule the translated lower returns for
-      an any-contract document rule allows no call to a contract of the
-      excluded set the translated excluded gives (the account, its recovery
-      controller, its zero-knowledge adapter and pool), and no call to a
-      function the translated any_contract_excluded_functions lists, on any
-      contract; the translated lower_scoped accepts no document with an
-      any-contract rule.
+      an any-contract document rule allows no call to a contract the
+      translated recovery_contracts gives (the recovery controller, its
+      zero-knowledge adapter and pool), and no call to a function the
+      translated any_contract_excluded_functions lists, on any contract; the
+      translated lower_scoped accepts no document with an any-contract rule.
     status: proven
     assumes: [trusted.rustc, trusted.charon, trusted.aeneas, trusted.aeneas-result-loop, trusted.aeneas-library-items, trusted.lean-kernel, trusted.denotations, rule.lower-room]
     evidence:
@@ -1979,6 +2022,40 @@ claims:
       - theorem: RuleCore.Extracted.lower_anyContract_excluded
       - theorem: RuleCore.Extracted.lower_anyContract_function
       - theorem: RuleCore.Extracted.lower_scoped_anyContract
+
+  - id: equiv.admin
+    claim: >-
+      On every document rule, the translated is_admin_rule returns ok of the
+      model's admin check on its denotation, and on every rule and account
+      the translated manages_account returns ok of the model's check on the
+      denotations; so both terminate and never panic.
+    status: proven
+    assumes: [trusted.rustc, trusted.charon, trusted.aeneas, trusted.aeneas-result-loop, trusted.aeneas-library-items, trusted.lean-kernel, trusted.denotations]
+    evidence:
+      - theorem: RuleCore.Equiv.is_admin_rule_eq
+      - theorem: RuleCore.Equiv.manages_account_eq
+      - theorem: RuleCore.Equiv.every_account_function_eq
+      - theorem: RuleCore.Equiv.unconstrained_eq
+      - theorem: RuleCore.Equiv.bytes_any_not_in_eq
+      - theorem: RuleCore.Equiv.not_any_not_in_eq_all
+      - theorem: RuleCore.Equiv.cast_eq_len_iff
+
+  - id: extracted.admin
+    claim: >-
+      On the translated functions: when the translated is_admin_rule accepts
+      a rule of a valid document whose principals name a declared signer,
+      and, for an any-contract rule, no contract the translated
+      recovery_contracts returns is the account, the rule the translated
+      lower returns at its index passes the translated manages_account,
+      whichever shape the admin rule has; and the rule the translated lower
+      returns at a document rule's index allows a call to the account only
+      when the document rule is a self-admin rule, an any-contract rule or a
+      contract rule on the account.
+    status: proven
+    assumes: [trusted.rustc, trusted.charon, trusted.aeneas, trusted.aeneas-result-loop, trusted.aeneas-library-items, trusted.lean-kernel, trusted.denotations, trusted.document-meaning, rule.lower-room]
+    evidence:
+      - theorem: RuleCore.Extracted.lower_manages_account
+      - theorem: RuleCore.Extracted.lower_allows_account
 
   - id: extracted.chain
     claim: >-
@@ -2026,6 +2103,16 @@ claims:
     status: assumed
     evidence:
       - trusted: LowerRoom
+
+  - id: rule.account-functions
+    claim: >-
+      The account exposes none of the functions an any-contract rule leaves
+      out (submit_guardian, approve_change, mint, clawback, set_admin,
+      set_authorized), so an admin rule that allows every other call to the
+      account allows every call to it. Perch asserts it in a test.
+    status: assumed
+    evidence:
+      - trusted: The account exposes none of the excluded functions
 
   - id: rule.empty-batch
     claim: >-
@@ -2369,13 +2456,18 @@ claims:
       rule without functions, an extra signer, not-after-ledger at its
       boundary, an over-long string-in value, a constraint-free rule,
       string-prefix on strings and symbols); an any-contract rule lowers to
-      every contract but the excluded set and every function but the guardian
-      approvals and token-admin functions, allows calls to other contracts
-      under its signers, and refuses the excluded set, those functions,
-      listed or not, and creations; lower_scoped stamps the generation,
-      refuses recovery, self-admin and any-contract scopes, the account and
-      every contract of the excluded set, and excluded is the account and the
-      recovery configuration's contracts.
+      every contract but the recovery configuration's contracts and every
+      function but the guardian approvals and token-admin functions, allows
+      calls to the account and to other contracts under its signers, and
+      refuses the recovery configuration's contracts, those functions, listed
+      or not, on every contract, the account included, and creations;
+      is_admin_rule accepts both shapes of the admin rule and no constrained
+      rule, manages_account accepts both lowered shapes and refuses each
+      added constraint, and admin survives with only the merged rule;
+      lower_scoped stamps the generation, refuses recovery, self-admin and
+      any-contract scopes, the account and every contract of the excluded
+      set, and excluded is the account and the recovery configuration's
+      contracts.
     status: tested
     evidence:
       - test: rule-eval/lowering::a_rule_without_a_function_list_lowers_to_the_wildcard
@@ -2409,16 +2501,24 @@ claims:
       - test: rule-eval/lowering::admin_rules_carry_no_generation_and_authorize_in_every_generation
       - test: rule-eval/lowering::self_admin_wildcard_matches_any_function
       - test: rule-eval/lowering::the_any_contract_excluded_functions_are_the_guardian_approvals_and_token_admin_functions
-      - test: rule-eval/lowering::an_any_contract_rule_lowers_to_every_contract_but_the_excluded_set
-      - test: rule-eval/lowering::without_recovery_an_any_contract_rule_excludes_only_the_account
+      - test: rule-eval/lowering::the_recovery_contracts_are_the_controller_adapter_and_pool
+      - test: rule-eval/lowering::an_any_contract_rule_lowers_to_every_contract_but_the_recovery_contracts
+      - test: rule-eval/lowering::without_recovery_an_any_contract_rule_excludes_no_contract
       - test: rule-eval/lowering::an_any_contract_rule_allows_other_contracts_and_functions
-      - test: rule-eval/lowering::an_any_contract_rule_allows_nothing_on_the_excluded_set
+      - test: rule-eval/lowering::an_any_contract_rule_manages_the_account
+      - test: rule-eval/lowering::an_any_contract_rule_allows_nothing_on_the_recovery_contracts
       - test: rule-eval/lowering::an_any_contract_rule_allows_no_guardian_approval_or_token_admin_function
+      - test: rule-eval/lowering::an_account_that_is_its_own_controller_is_outside_its_any_contract_rule
       - test: rule-eval/lowering::an_any_contract_rule_allows_no_creation
       - test: rule-eval/lowering::an_any_contract_rule_needs_its_signers
       - test: rule-eval/lowering::an_any_contract_rule_listing_functions_keeps_only_the_allowed_ones
       - test: rule-eval/lowering::a_capped_any_contract_rule_authorizes_only_transfer
       - test: rule-eval/lowering::existing_scopes_lower_as_before
+      - test: rule-eval/lowering::both_shapes_are_admin_rules
+      - test: rule-eval/lowering::a_constrained_rule_is_no_admin_rule
+      - test: rule-eval/lowering::both_shapes_lower_to_rules_that_manage_the_account
+      - test: rule-eval/lowering::a_rule_asking_for_more_than_its_signers_does_not_manage_the_account
+      - test: rule-eval/lowering::admin_survives_with_only_the_merged_rule
       - test: rule-eval/lowering::a_scoped_document_with_an_any_contract_rule_is_refused_whatever_set_it_is_given
 
   # Conformance vectors (conformance/).
@@ -2505,8 +2605,11 @@ claims:
       document trace holds, or refuse as it does, and check_auth reaches the
       document's verdict on every authorization, with the same records; the
       traces are valid documents Perch's validation accepts, generated with
-      their verdicts from the document's meaning, and cover admin and scoped
-      documents, recovery configured, both scopes and both kinds of
+      their verdicts from the document's meaning; every admin document keeps
+      an admin rule as is_admin_rule reads it, has no any-contract rule that
+      is not one, and lowers to a rule manages_account accepts; the traces
+      cover admin and scoped documents, an admin document without a
+      self-admin rule, recovery configured, every scope and both kinds of
       principals, rules without functions, caps, not-after ledgers, every
       predicate, both scoped refusals, and accepted and refused
       authorizations; a trace with a changed expectation is reported.
@@ -2514,6 +2617,7 @@ claims:
     evidence:
       - test: rule-eval-conformance/documents::rule_eval_agrees_with_every_document_trace
       - test: rule-eval-conformance/documents::document_traces_cover_every_construct_and_outcome
+      - test: rule-eval-conformance/documents::every_admin_document_keeps_an_admin_rule_that_manages_the_account
       - test: rule-eval-conformance/documents::a_wrong_document_expectation_is_reported
       - ci: {workflow: .github/workflows/rust.yml, job: pinned, step: cargo test, runs: cargo test --workspace}
       - ci: {workflow: .github/workflows/rust.yml, job: stable, step: cargo test, runs: test --workspace}

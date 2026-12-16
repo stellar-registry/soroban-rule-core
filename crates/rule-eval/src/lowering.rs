@@ -5,9 +5,11 @@
 //! installs it on OpenZeppelin's (`crates/perch-smart-account/src/rules.rs`):
 //!
 //! - the scope's contract, or the account's own address for a self-admin
-//!   scope; for an any-contract scope, every contract except the document's
-//!   excluded set ([`excluded`]): the account, its recovery controller and
-//!   the adapter and pool of its zero-knowledge factor;
+//!   scope; for an any-contract scope, every contract except those the
+//!   document's recovery configuration names ([`recovery_contracts`]): its
+//!   recovery controller and the adapter and pool of its zero-knowledge
+//!   factor. The account itself is among the contracts it applies to, as
+//!   befits the admin rule ([`crate::is_admin_rule`]) this scope is for;
 //! - the functions listed, or every function when the rule lists none; for an
 //!   any-contract scope, without [`any_contract_excluded_functions`];
 //! - one condition per argument predicate, in order;
@@ -34,7 +36,7 @@ use crate::attenuate::functions_without;
 use crate::bytes::{bytes_copy, bytes_eq, bytes_in, bytes_list_copy};
 use crate::document::{ArgConstraint, Doc, DocCap, DocRule, Pred, Principals, Scope, SignerDecl};
 use crate::rule::{Cap, Cond, Functions, Rule, Target, auth_root_copy};
-use crate::scoped::excluded;
+use crate::scoped::recovery_contracts;
 use crate::signer::{Signer, signer_copy};
 use crate::val::Val;
 
@@ -144,8 +146,8 @@ fn threshold_of(p: &Principals, count: usize) -> u32 {
     }
 }
 
-/// The contracts a rule of scope `s` applies to, `ex` the document's excluded
-/// set.
+/// The contracts a rule of scope `s` applies to, `ex` the contracts the
+/// document's recovery configuration names.
 fn target_of(s: &Scope, account: &[u8], ex: &[Vec<u8>]) -> Target {
     match s {
         Scope::Contract(a) => Target::Contract(bytes_copy(a)),
@@ -287,8 +289,9 @@ fn last_ledger(not_after_ledger: Option<u32>) -> Option<u32> {
     None
 }
 
-/// The rule the document rule `r` lowers to, on `account` with excluded set
-/// `ex`, carrying `generation`.
+/// The rule the document rule `r` lowers to, on `account`, `ex` the
+/// contracts the document's recovery configuration names, carrying
+/// `generation`.
 fn lower_rule(
     r: &DocRule,
     signers: &[SignerDecl],
@@ -315,8 +318,9 @@ fn lower_rule(
     }
 }
 
-/// The rules the document rules `rules` lower to, in order, on `account`
-/// with excluded set `ex`, each carrying `generation`.
+/// The rules the document rules `rules` lower to, in order, on `account`,
+/// `ex` the contracts the document's recovery configuration names, each
+/// carrying `generation`.
 fn lower_each(
     rules: &[DocRule],
     signers: &[SignerDecl],
@@ -334,10 +338,10 @@ fn lower_each(
 }
 
 /// The rules the rules of `d` lower to on `account`, in order, each carrying
-/// `generation`. An any-contract rule matches every contract except the
-/// excluded set of `d` ([`excluded`]).
+/// `generation`. An any-contract rule matches every contract except those the
+/// recovery configuration of `d` names ([`recovery_contracts`]).
 pub(crate) fn lower_rules(d: &Doc, account: &[u8], generation: Option<u64>) -> Vec<Rule> {
-    let ex = excluded(d, account);
+    let ex = recovery_contracts(d);
     lower_each(&d.rules, &d.signers, account, &ex, generation)
 }
 

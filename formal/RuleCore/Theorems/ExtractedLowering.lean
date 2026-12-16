@@ -29,8 +29,8 @@ Exclusion and generation:
   index is that rule's lowering;
 * `lower_anyContract_excluded`, `lower_anyContract_function`: the rule the
   translated `lower` returns for an any-contract document rule allows no call
-  to a contract of the excluded set the translated `excluded` gives, and no
-  call to a function the translated `any_contract_excluded_functions` lists;
+  to a contract the translated `recovery_contracts` gives, and no call to a
+  function the translated `any_contract_excluded_functions` lists;
 * `lower_scoped_anyContract`: the translated `lower_scoped` accepts no
   document with an any-contract rule;
 * `lower_scoped_allows_excluded`, `derives_allows_excluded`: no rule set the
@@ -178,22 +178,22 @@ theorem lower_get {doc : rule_eval.document.Doc} {account : Slice Std.U8}
   | some rule => rw [ho] at hg; exact ⟨rule, rfl, Option.some.inj hg⟩
 
 /-- The rule the translated `lower` returns for an any-contract document rule
-allows no call to a contract of the excluded set the translated `excluded`
-gives (the account, its recovery controller, its zero-knowledge adapter and
-pool), whatever the function, arguments and signers. -/
+allows no call to a contract the translated `recovery_contracts` gives (the
+recovery controller, its zero-knowledge adapter and pool), whatever the
+function, arguments and signers. -/
 theorem lower_anyContract_excluded {doc : rule_eval.document.Doc} {account : Slice Std.U8}
     (hroom : LowerRoom doc) {out : alloc.vec.Vec rule_eval.rule.Rule}
     (h : rule_eval.lowering.lower doc account = ok out) {i : Nat}
     {r : rule_eval.document.DocRule} (hr : doc.rules.val[i]? = some r)
     (hs : r.scope = .AnyContract) {ex : alloc.vec.Vec (alloc.vec.Vec Std.U8)}
-    (hex : rule_eval.scoped.excluded doc account = ok ex) {contract : alloc.vec.Vec Std.U8}
+    (hex : rule_eval.scoped.recovery_contracts doc = ok ex) {contract : alloc.vec.Vec Std.U8}
     (hc : contract ∈ ex.val) (function : alloc.vec.Vec Std.U8)
     (args : alloc.vec.Vec rule_eval.val.Val) (authenticated : Slice rule_eval.signer.Signer) :
     ∃ rule, out.val[i]? = some rule ∧
       rule_eval.rule.rule_allows rule (.Call contract function args) authenticated = ok false := by
   obtain ⟨rule, hget, hden⟩ := lower_get hroom h hr
   refine ⟨rule, hget, ?_⟩
-  obtain ⟨ex', hex', hexd⟩ := excluded_eq doc account
+  obtain ⟨ex', hex', hexd⟩ := recovery_contracts_eq doc
   obtain rfl := Result.ok_injective (hex.symm.trans hex')
   rw [rule_allows_eq, hden]
   exact congrArg ok (Document.Doc.lowerRule_anyContract_excluded

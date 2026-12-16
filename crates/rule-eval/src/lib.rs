@@ -88,8 +88,18 @@
 //! rules Perch installs for it on OpenZeppelin's smart account: one per
 //! document rule, then the recovery rule when the document configures
 //! recovery. A document rule with an any-contract scope lowers to a rule whose
-//! target is every contract except the document's excluded set ([`excluded`])
+//! target is every contract except those the document's recovery
+//! configuration names ([`recovery_contracts`]), the account itself included,
 //! and whose functions leave out [`any_contract_excluded_functions`].
+//!
+//! [`is_admin_rule`] says whether a document rule is an admin rule: a
+//! constraint-free `All` rule scoped to the account itself or to every
+//! contract. [`manages_account`] says whether a lowered rule lets its signers
+//! manage the account with nothing else asked of them. Both accept either
+//! shape of the admin rule: a self-admin rule, which lowers to the account's
+//! every function, and an any-contract rule, which lowers to every contract
+//! outside the recovery configuration and every function outside
+//! [`any_contract_excluded_functions`].
 //! [`lower_scoped`] turns a scoped document, a grant the owner
 //! issues under the admin document, into rules carrying the generation they
 //! were issued under, and refuses one that names the account or a contract of
@@ -135,6 +145,7 @@
 
 extern crate alloc;
 
+mod admin;
 mod attenuate;
 mod authorize;
 mod budget;
@@ -149,6 +160,7 @@ mod scoped;
 mod signer;
 mod val;
 
+pub use admin::{is_admin_rule, manages_account};
 pub use attenuate::{
     AttenuationError, add_cap, add_cond, drop_rule, lengthen_cap_period, lower_cap_limit,
     lower_valid_until, raise_threshold, remove_functions, remove_signers, restrict_functions,
@@ -172,7 +184,7 @@ pub use rule::{
     cond_holds, functions_match, rule_allows, rule_allows_in, target_match,
 };
 pub use rule_set::{allows, allows_all, allows_batch};
-pub use scoped::{ScopeError, excluded, lower_scoped};
+pub use scoped::{ScopeError, excluded, lower_scoped, recovery_contracts};
 pub use signer::{Signer, signer_eq, signer_in, signers_met};
 pub use val::{Val, val_eq, val_in};
 

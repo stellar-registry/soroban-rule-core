@@ -10,8 +10,8 @@ and the theorems relating them. The Lake package is `rule-core`
 | `RuleCore/Vocab/` | The chain vocabulary (contexts, values, conditions, signers, caps, rules, authorizations) and its denotation into the generic model; Perch's documents, their meaning and validity (`Document.lean`), the lowering and scoped documents (`Lowering.lean`), and the account's generation (`Account.lean`). |
 | `RuleCore/Soroban/` | Lean models of Soroban's behaviour at protocol 29: values and their XDR (`Val.lean`), storage as a map (`Storage.lean`), authorization contexts and what `rule-eval` reads of them (`Context.lean`), signed trees, credentials and the host's matching of `require_auth` (`Auth.lean`), and calls, rollback, `require_auth` and `__check_auth` (`Host.lean`). |
 | `RuleCore/Extracted/` | `RuleEval.lean`, the translation of `crates/rule-eval`, the lowering included, that Charon and Aeneas generate. Never edited by hand. |
-| `RuleCore/Equiv/` | Denotations from the translated types to the chain vocabulary, the cap model (`DenoteCap.lean`), the budget model (`DenoteBudget.lean`) and the document vocabulary (`DenoteDocument.lean`), and theorems that the translated functions compute the model's results (`Cap.lean` for the cap check, `Authorize.lean` for `check_auth`, `Budget.lean` for the budget operations, `Lowering.lean` for the lowering). |
-| `RuleCore/Theorems/` | The theorems below, including the Soroban models' theorems (`Soroban.lean`) and the model's theorems carried over to the translation (`Extracted.lean`, `ExtractedCap.lean`, `ExtractedAuthorize.lean`, `ExtractedBudget.lean`, `ExtractedLowering.lean`), the cap theorems (`Cap.lean`), the authorization theorems (`Authorize.lean`), the budget theorems (`Budget.lean`), compile soundness (`Lowering.lean`), scoped documents, the generation and the chain (`Scoped.lean`), and kernel-checked examples of concrete verdicts. |
+| `RuleCore/Equiv/` | Denotations from the translated types to the chain vocabulary, the cap model (`DenoteCap.lean`), the budget model (`DenoteBudget.lean`) and the document vocabulary (`DenoteDocument.lean`), and theorems that the translated functions compute the model's results (`Cap.lean` for the cap check, `Authorize.lean` for `check_auth`, `Budget.lean` for the budget operations, `Lowering.lean` for the lowering, `Admin.lean` for the admin checks). |
+| `RuleCore/Theorems/` | The theorems below, including the Soroban models' theorems (`Soroban.lean`) and the model's theorems carried over to the translation (`Extracted.lean`, `ExtractedCap.lean`, `ExtractedAuthorize.lean`, `ExtractedBudget.lean`, `ExtractedLowering.lean`, `ExtractedAdmin.lean`), the cap theorems (`Cap.lean`), the authorization theorems (`Authorize.lean`), the budget theorems (`Budget.lean`), compile soundness (`Lowering.lean`), the admin rule (`Admin.lean`), scoped documents, the generation and the chain (`Scoped.lean`), and kernel-checked examples of concrete verdicts. |
 | `RuleCore/Axioms.lean` | The axioms each theorem depends on, pinned under `#guard_msgs`. |
 
 ## Root-aware authorization
@@ -436,7 +436,8 @@ Perch's lowering reads, in namespace `RuleCore.Document`:
   and an optional `Recovery` (a controller and an optional `ZkFactor` of an
   adapter and a pool);
 * a `Rule` has a `Scope` (`contract a`, `selfAdmin` or `anyContract`, every
-  contract but the document's excluded set and every function but
+  contract but those the recovery configuration names (`Doc.recoveryContracts`),
+  the account included, and every function but
   `anyContractExcludedFunctions`), `Principals` (`all ids`
   or `threshold ids m`), optional functions, optional argument constraints
   (`ArgConstraint`, an index and a `Pred`: `isSelf`, `addressEq`, `stringIn`,
@@ -455,19 +456,25 @@ document's rules then the recovery rule when it configures recovery, and
 (`Doc.validates`, `Doc.signerChosen`, `Doc.charge`), with `ctl` the recovery
 controller's check and `issued` the generation of a scoped document; it returns
 the records or `none`. `Doc.Valid` is what the theorems take of a document.
+`Rule.isAdmin` is whether a rule is an admin rule: a constraint-free `all` rule
+naming an id, scoped to the account itself or to every contract.
 
 `RuleCore/Vocab/Lowering.lean` is the lowering: `Doc.lowerRule`, `Doc.lowerRules`,
 `recoveryRule`, `Doc.lower`, `Doc.excluded` and `Doc.lowerScoped`, with
-`applyDocCheck` the controller's check as the recovery rule reads it.
+`applyDocCheck` the controller's check as the recovery rule reads it, and
+`managesAccount`, whether a lowered rule lets its signers manage the account
+with nothing else asked of them.
 `RuleCore/Vocab/Account.lean` models the account's generation: `Account`,
 `Event` (`applyDoc`, `completeRecovery`), `Account.step`, `Account.run`,
 `Account.completions`, `Account.issue` and `Account.adminRules`.
 
 `RuleCore/Equiv/DenoteDocument.lean` maps the translated document types
 constructor for constructor and field for field; every denotation is
-injective. `lower_eq`, `lower_scoped_eq` and `excluded_eq` prove that the
-translated lowering returns `ok` of the model's, under the stated rule
-`LowerRoom`.
+injective. `lower_eq`, `lower_scoped_eq`, `excluded_eq` and
+`recovery_contracts_eq` prove that the translated lowering returns `ok` of the
+model's, under the stated rule `LowerRoom`, and `is_admin_rule_eq` and
+`manages_account_eq` (`RuleCore/Equiv/Admin.lean`) that the translated admin
+checks return `ok` of `Rule.isAdmin` and `managesAccount`.
 
 ## The Soroban models
 
@@ -751,7 +758,7 @@ successful spend.
 | `budget_spend_overdrawn`, `budget_spend_accepts_iff` | An `Overdrawn` refusal names the first node on the chain that cannot take the amount; on a well-formed tree a spend of a non-negative amount at an existing node succeeds exactly when every node on its chain can take it. |
 | `budget_delegate_appends`, `budget_refill_raises` | What a successful translated delegation appends and refill raises. |
 
-Documents (`RuleCore.Document`, `Theorems/Lowering.lean` and `Theorems/Scoped.lean`):
+Documents (`RuleCore.Document`, `Theorems/Lowering.lean`, `Theorems/Admin.lean` and `Theorems/Scoped.lean`):
 
 | Theorem | Statement |
 | --- | --- |
@@ -763,20 +770,26 @@ Documents (`RuleCore.Document`, `Theorems/Lowering.lean` and `Theorems/Scoped.le
 | `Doc.checkChoice_lower`, `Doc.signerChosen_lower`, `Doc.charge_lower`, `Doc.foldlM_charge_lower`, `Doc.checkAuth_eq_some_iff` | Pass by pass, the lowered rules' `check_auth` and the document's check agree. |
 | `Rule.mem_lowerFunctions`, `Rule.mem_listedFunctions`, `Rule.covers_iff`, `Pred.lower_holds`, `amountCond_holds`, `Rule.lowerConds_all`, `Rule.signed_lowerRule` | The lowered functions, conditions and signer requirement are the document rule's. |
 | `Doc.lowerScoped_eq_ok`, `Doc.lowerScoped_allows`, `Doc.lowerScoped_checkAuth` | An accepted scoped lowering is the document's rules lowered with the generation, and allows and accepts exactly what the scoped document does in that generation. |
-| `Doc.lowerRule_anyContract_target`, `Doc.lowerRule_anyContract_excluded`, `Doc.lowerRule_anyContract_account`, `Doc.lowerRule_anyContract_function` | An any-contract rule lowers to every contract but the document's excluded set; the rule it lowers to allows no call to the account or a contract of that set, and no call to a guardian approval or token-admin function. |
+| `Doc.lowerRule_anyContract_target`, `Doc.lowerRule_anyContract_excluded`, `Doc.lowerRule_anyContract_account`, `Doc.lowerRule_anyContract_function`, `Doc.excluded_eq_cons` | An any-contract rule lowers to every contract but those the recovery configuration names, the account included unless the configuration names it; the rule it lowers to allows no call to a contract the configuration names, and no call to a guardian approval or token-admin function on any contract. The excluded set is the account and those contracts. |
+| `Rule.isAdmin_iff`, `managesAccount_iff`, `managesAccount_allows` | What an admin rule is and what it is for a lowered rule to manage the account; on the account, such a rule allows every call outside `anyContractExcludedFunctions` exactly when its signers authorize. |
+| `Doc.lowerRule_managesAccount`, `Doc.lower_adminSurvives`, `Doc.adminSurvives_anyContract_only` | An admin rule of either shape whose principals name a declared signer lowers to a rule that manages the account, unless it is an any-contract rule and the recovery configuration names the account; admin survives with only the merged rule. |
+| `Doc.adminRule_allows`, `Doc.lower_allows_adminRule`, `applyDoc_not_mem_excludedFunctions` | An admin rule lets its signers make every call to the account outside `anyContractExcludedFunctions`, `apply_doc` included, in the document's meaning and through the lowering. |
+| `Doc.lowerRule_allows_account`, `Doc.lowerRules_allows_account` | Only a self-admin rule, an any-contract rule or a contract rule on the account lowers to a rule that allows a call to the account; with every any-contract rule an admin rule, only admin rules, self-admin rules and contract rules on the account reach it. |
 | `Doc.lowerScoped_anyContract` | The scoped lowering refuses a document with an any-contract rule. |
 | `Doc.lowerScoped_contract`, `Doc.lowerScoped_allows_excluded`, `Doc.lowerScoped_attenuateAll_excluded`, `Doc.mem_excluded` | No scoped rule, nor any rule set attenuated from scoped rules, allows a call to the account or to a contract of the excluded set, which holds the account, the controller, the adapter and the pool. |
 | `Doc.lowerScoped_generation`, `Doc.lower_generation`, `RuleSet.checkAuth_generation_none` | Scoped rules carry their generation, admin rules none, and rules without one authorize the same in every generation. |
 | `Account.run_address`, `Account.run_generation`, `Account.issued_stale`, `Account.adminRules_checkAuth_generation` | A run advances the generation by exactly the recoveries it completes; after one, a grant attenuated from an earlier scoped document accepts only the empty batch, and the admin rules authorize as before. |
 | `Account.chain`, `Account.chain_trace`, `Account.chain_after_recovery` | The containment chain: what a grant accepts is allowed by its scoped document, touches no excluded contract and is in the issue's generation; the grant's runs are the scoped rules' runs; a completed recovery ends the grant. |
 
-The lowering on the translation (`RuleCore.Extracted`, `Theorems/ExtractedLowering.lean`):
+The lowering on the translation (`RuleCore.Extracted`, `Theorems/ExtractedLowering.lean` and `Theorems/ExtractedAdmin.lean`):
 
 | Theorem | Statement |
 | --- | --- |
 | `lower_allows`, `lower_allows_of_recovery_none`, `lower_check_auth` | The translated `allows` and `check_auth` on the rules the translated `lower` returns give the document's verdicts, with the same records. |
 | `lower_scoped_allows`, `lower_scoped_check_auth`, `lower_scoped_model` | The same for a scoped document the translated `lower_scoped` accepts. |
-| `lower_get`, `lower_anyContract_excluded`, `lower_anyContract_function` | The rule the translated `lower` returns for an any-contract rule allows no call to a contract the translated `excluded` gives, and none to a function the translated `any_contract_excluded_functions` lists. |
+| `lower_get`, `lower_anyContract_excluded`, `lower_anyContract_function` | The rule the translated `lower` returns for an any-contract rule allows no call to a contract the translated `recovery_contracts` gives, and none to a function the translated `any_contract_excluded_functions` lists. |
+| `lower_manages_account` | Admin survives on the translation: the rule the translated `lower` returns for a rule the translated `is_admin_rule` accepts passes the translated `manages_account`, whichever shape the admin rule has. |
+| `lower_allows_account` | The rule the translated `lower` returns at a document rule's index allows a call to the account only when that rule is a self-admin rule, an any-contract rule or a contract rule on the account. |
 | `lower_scoped_anyContract` | The translated `lower_scoped` accepts no document with an any-contract rule. |
 | `lower_scoped_allows_excluded`, `derives_allows_excluded` | No rule set the translated `lower_scoped` returns, or translated steps derive from it, allows a call to the account or an excluded contract. |
 | `lower_scoped_generation`, `lower_generation` | Scoped rules carry their generation; admin rules carry none. |

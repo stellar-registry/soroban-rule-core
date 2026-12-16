@@ -1,0 +1,220 @@
+{
+  "format": 1,
+  "name": "document-any-contract-only",
+  "description": "Admin survives with only the merged rule: an admin document whose one rule is an any-contract admin rule, with no self-admin rule. Under its signer it authorizes every call to the account outside the guardian approvals and token-admin functions, apply_doc included, and a call to any other contract; it refuses a contract of the recovery configuration, a guardian approval or token-admin function, and every call without its signer.",
+  "document": {
+    "signers": [
+      {
+        "id": "6369",
+        "signer": {"external": {"verifier": "7665726966696572", "key": "63692d6b6579"}}
+      },
+      {"id": "6f7073", "signer": {"delegated": {"address": "6f7073"}}}
+    ],
+    "rules": [
+      {
+        "scope": "any_contract",
+        "principals": {"all": ["6f7073"]},
+        "functions": null,
+        "args": null,
+        "not_after_ledger": null,
+        "cap": null
+      }
+    ],
+    "recovery": {
+      "controller": "636f6e74726f6c6c6572",
+      "zk": {"adapter": "61646170746572", "pool": "706f6f6c"}
+    }
+  },
+  "account": "6163636f756e74",
+  "scoped": null,
+  "lowered": {
+    "ok": [
+      {
+        "contract": {"any_except": ["636f6e74726f6c6c6572", "61646170746572", "706f6f6c"]},
+        "functions": {
+          "any_except": [
+            "7375626d69745f677561726469616e",
+            "617070726f76655f6368616e6765",
+            "6d696e74",
+            "636c61776261636b",
+            "7365745f61646d696e",
+            "7365745f617574686f72697a6564"
+          ]
+        },
+        "conds": [],
+        "signers": [{"delegated": {"address": "6f7073"}}],
+        "threshold": 1,
+        "cap": null,
+        "valid_until": null,
+        "generation": null
+      },
+      {
+        "contract": "6163636f756e74",
+        "functions": {"only": ["6170706c795f646f63"]},
+        "conds": [],
+        "signers": [],
+        "threshold": 0,
+        "cap": null,
+        "valid_until": null,
+        "generation": null
+      }
+    ]
+  },
+  "authorizations": [
+    {
+      "batch": [
+        {"call": {"contract": "6163636f756e74", "function": "6170706c795f646f63", "args": []}}
+      ],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {"ok": [{"history": [], "total": "0"}, {"history": [], "total": "0"}]}
+    },
+    {
+      "batch": [
+        {
+          "call": {
+            "contract": "6163636f756e74",
+            "function": "65786563757465",
+            "args": [{"address": "64617070"}]
+          }
+        }
+      ],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {"ok": [{"history": [], "total": "0"}, {"history": [], "total": "0"}]}
+    },
+    {
+      "batch": [{"call": {"contract": "6163636f756e74", "function": "75706772616465", "args": []}}],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {"ok": [{"history": [], "total": "0"}, {"history": [], "total": "0"}]}
+    },
+    {
+      "batch": [
+        {"call": {"contract": "6163636f756e74", "function": "6164645f7369676e6572", "args": []}}
+      ],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {"ok": [{"history": [], "total": "0"}, {"history": [], "total": "0"}]}
+    },
+    {
+      "batch": [
+        {"call": {"contract": "6163636f756e74", "function": "6170706c795f646f63", "args": []}}
+      ],
+      "choices": [0],
+      "authenticated": [{"external": {"verifier": "7665726966696572", "key": "63692d6b6579"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [
+        {"call": {"contract": "6163636f756e74", "function": "6170706c795f646f63", "args": []}}
+      ],
+      "choices": [0],
+      "authenticated": [],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [{"call": {"contract": "6163636f756e74", "function": "6d696e74", "args": []}}],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [
+        {
+          "call": {
+            "contract": "6163636f756e74",
+            "function": "7375626d69745f677561726469616e",
+            "args": []
+          }
+        }
+      ],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [
+        {
+          "call": {
+            "contract": "746f6b656e",
+            "function": "7472616e73666572",
+            "args": [{"address": "61"}, {"address": "62"}, {"i128": "5"}]
+          }
+        }
+      ],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {"ok": [{"history": [], "total": "0"}, {"history": [], "total": "0"}]}
+    },
+    {
+      "batch": [{"call": {"contract": "64617070", "function": "706c6179", "args": []}}],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {"ok": [{"history": [], "total": "0"}, {"history": [], "total": "0"}]}
+    },
+    {
+      "batch": [
+        {
+          "call": {
+            "contract": "636f6e74726f6c6c6572",
+            "function": "617070726f76655f6368616e6765",
+            "args": []
+          }
+        }
+      ],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [{"call": {"contract": "61646170746572", "function": "66", "args": []}}],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [{"call": {"contract": "706f6f6c", "function": "66", "args": []}}],
+      "choices": [0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [
+        {"call": {"contract": "6163636f756e74", "function": "6170706c795f646f63", "args": []}},
+        {"call": {"contract": "64617070", "function": "706c6179", "args": []}}
+      ],
+      "choices": [0, 0],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {"ok": [{"history": [], "total": "0"}, {"history": [], "total": "0"}]}
+    }
+  ]
+}

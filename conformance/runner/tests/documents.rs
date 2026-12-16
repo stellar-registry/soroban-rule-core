@@ -5,9 +5,12 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use rule_eval::{Scope, is_admin_rule, manages_account};
 use rule_eval_conformance::documents::{
-    JsonPred, JsonPrincipals, JsonScope, JsonScopeError, Lowered, Trace, Verdict, check, load_dir,
+    JsonPred, JsonPrincipals, JsonScope, JsonScopeError, Lowered, Trace, Verdict, check,
+    decode_doc, load_dir,
 };
+use rule_eval_conformance::{decode_hex, decode_rules};
 
 fn dir() -> PathBuf {
     rule_eval_conformance::vectors_dir().join("documents")
@@ -28,6 +31,38 @@ fn rule_eval_agrees_with_every_document_trace() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Every admin document is one Perch's validation accepts, as `rule-eval`'s
+/// admin checks read it: it keeps an admin rule of either shape, it has no
+/// any-contract rule that is not one, and among the rules the Lean model
+/// lowers it to is one that manages the account.
+#[test]
+fn every_admin_document_keeps_an_admin_rule_that_manages_the_account() {
+    for (path, t) in traces() {
+        if t.scoped.is_some() {
+            continue;
+        }
+        let at = path.display();
+        let d = decode_doc(&t.document).unwrap_or_else(|e| panic!("{at}: {e}"));
+        assert!(d.rules.iter().any(is_admin_rule), "{at}: no admin rule");
+        assert!(
+            d.rules
+                .iter()
+                .filter(|r| matches!(r.scope, Scope::AnyContract))
+                .all(is_admin_rule),
+            "{at}: an any-contract rule is not an admin rule"
+        );
+        let Lowered::Ok(lowered) = &t.lowered else {
+            panic!("{at}: an admin document's lowering is refused");
+        };
+        let rules = decode_rules(lowered).unwrap_or_else(|e| panic!("{at}: {e}"));
+        let account = decode_hex(&t.account).unwrap_or_else(|e| panic!("{at}: {e}"));
+        assert!(
+            rules.iter().any(|r| manages_account(r, &account)),
+            "{at}: no lowered rule manages the account"
+        );
+    }
+}
+
 /// The traces keep exercising each construct and outcome: removing the last
 /// trace that covers one fails this test.
 #[test]
@@ -41,6 +76,15 @@ fn document_traces_cover_every_construct_and_outcome() {
         });
         if t.document.recovery.is_some() {
             seen.insert("recovery configured");
+        }
+        if t.scoped.is_none()
+            && !t
+                .document
+                .rules
+                .iter()
+                .any(|r| matches!(r.scope, JsonScope::SelfAdmin))
+        {
+            seen.insert("admin document without a self-admin rule");
         }
         for r in &t.document.rules {
             seen.insert(match r.scope {
@@ -89,6 +133,7 @@ fn document_traces_cover_every_construct_and_outcome() {
     }
     let want = [
         "admin document",
+        "admin document without a self-admin rule",
         "scoped document",
         "recovery configured",
         "self-admin scope",

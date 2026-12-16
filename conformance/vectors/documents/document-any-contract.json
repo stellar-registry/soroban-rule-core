@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "document-any-contract",
-  "description": "An any-contract rule lowers to every contract except the account, its recovery controller and its ZK adapter and pool, and to every function except the guardian approvals and the token-admin functions: under its signer it authorizes a call to any other contract and refuses a call to the account or to a contract of the recovery configuration, and a guardian approval or token-admin function on any contract; without its signer it refuses; the admin rule still authorizes a call to the account.",
+  "description": "An admin document with both shapes of the admin rule: the any-contract rule lowers to every contract except the recovery controller and its ZK adapter and pool, the account included, and to every function except the guardian approvals and the token-admin functions. Under its signer it authorizes a call to the account and to any other contract, and refuses a call to a contract of the recovery configuration, and a guardian approval or token-admin function on any contract, the account included; without its signer it refuses; the self-admin rule still authorizes a call to the account.",
   "document": {
     "signers": [
       {
@@ -48,9 +48,7 @@
         "generation": null
       },
       {
-        "contract": {
-          "any_except": ["6163636f756e74", "636f6e74726f6c6c6572", "61646170746572", "706f6f6c"]
-        },
+        "contract": {"any_except": ["636f6e74726f6c6c6572", "61646170746572", "706f6f6c"]},
         "functions": {
           "any_except": [
             "7375626d69745f677561726469616e",
@@ -131,11 +129,63 @@
       "authenticated": [{"delegated": {"address": "6f7073"}}],
       "now": 500,
       "generation": "0",
-      "expected": "refused"
+      "expected": {
+        "ok": [
+          {"history": [], "total": "0"},
+          {"history": [], "total": "0"},
+          {"history": [], "total": "0"}
+        ]
+      }
     },
     {
       "batch": [
         {"call": {"contract": "6163636f756e74", "function": "6170706c795f646f63", "args": []}}
+      ],
+      "choices": [1],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {
+        "ok": [
+          {"history": [], "total": "0"},
+          {"history": [], "total": "0"},
+          {"history": [], "total": "0"}
+        ]
+      }
+    },
+    {
+      "batch": [{"call": {"contract": "6163636f756e74", "function": "75706772616465", "args": []}}],
+      "choices": [1],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {
+        "ok": [
+          {"history": [], "total": "0"},
+          {"history": [], "total": "0"},
+          {"history": [], "total": "0"}
+        ]
+      }
+    },
+    {
+      "batch": [
+        {
+          "call": {
+            "contract": "6163636f756e74",
+            "function": "617070726f76655f6368616e6765",
+            "args": []
+          }
+        }
+      ],
+      "choices": [1],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [
+        {"call": {"contract": "6163636f756e74", "function": "7365745f61646d696e", "args": []}}
       ],
       "choices": [1],
       "authenticated": [{"delegated": {"address": "6f7073"}}],
@@ -153,6 +203,14 @@
           }
         }
       ],
+      "choices": [1],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [{"call": {"contract": "636f6e74726f6c6c6572", "function": "66", "args": []}}],
       "choices": [1],
       "authenticated": [{"delegated": {"address": "6f7073"}}],
       "now": 500,
@@ -261,6 +319,14 @@
     },
     {
       "batch": [{"call": {"contract": "64617070", "function": "706c6179", "args": []}}],
+      "choices": [1],
+      "authenticated": [{"external": {"verifier": "7665726966696572", "key": "63692d6b6579"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [{"call": {"contract": "6163636f756e74", "function": "65786563757465", "args": []}}],
       "choices": [1],
       "authenticated": [{"external": {"verifier": "7665726966696572", "key": "63692d6b6579"}}],
       "now": 500,
