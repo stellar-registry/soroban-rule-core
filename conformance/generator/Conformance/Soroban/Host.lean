@@ -275,10 +275,11 @@ def pay (from_ to : Address) (amount : Int) : Call :=
 
 /-- A rule allowing every function of `c`, with no signer requirement. -/
 def anyRule (c : Address) : Chain.Rule :=
-  { contract := c.xdr, functions := .any, conds := [], signers := [], threshold := 0 }
+  { target := .contract c.xdr, functions := .any, conds := [], signers := [], threshold := 0 }
 
 def onlyRule (c : Address) (fs : List String) : Chain.Rule :=
-  { contract := c.xdr, functions := .only (fs.map b), conds := [], signers := [], threshold := 0 }
+  { target := .contract c.xdr, functions := .only (fs.map b), conds := [], signers := [],
+    threshold := 0 }
 
 /-! ## Named traces -/
 

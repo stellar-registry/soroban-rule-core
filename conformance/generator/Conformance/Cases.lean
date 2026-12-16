@@ -24,8 +24,8 @@ def create (wasmHash : String) : Context :=
 
 /-- A rule with no signer requirement. -/
 def rule (contract : String) (functions : List String) (conds : List Cond) : Rule :=
-  { contract := s contract, functions := .only (functions.map s), conds := conds, signers := [],
-    threshold := 0 }
+  { target := .contract (s contract), functions := .only (functions.map s), conds := conds,
+    signers := [], threshold := 0 }
 
 /-- A rule on `contract`'s `transfer` that needs `threshold` of `signers`. -/
 def signedRule (contract : String) (signers : List Signer) (threshold : UInt32) : Rule :=
@@ -201,7 +201,7 @@ def contractExactBytes : Case where
   description := "Contract ids compare exactly: a prefix, an extension, another case and the empty id are refused, as are prefixes and extensions of a non-text id."
   rules := [
     rule token ["transfer"] [],
-    { rule "" ["transfer"] [] with contract := [0x00, 0xff] }]
+    { rule "" ["transfer"] [] with target := .contract [0x00, 0xff] }]
   batch := [
     call token "transfer" [],
     call "toke" "transfer" [],
@@ -697,6 +697,58 @@ def wildcardFunctions : Case where
     call "vault" "" [],
     create token]
 
+/-- A rule matching every function but `except` on every contract but
+`excluded`. -/
+def anyExcept (excluded except : List String) (conds : List Cond) : Rule :=
+  { wildcard "" except conds with target := .anyExcept (excluded.map s) }
+
+def anyExceptTarget : Case where
+  name := "any-except-target"
+  description := "A rule on every contract but a list allows a call to any other contract, the empty id and ids it was never told about included, and none to a listed one, whatever the function; contracts compare exactly, so a prefix or an extension of a listed id is another contract; its functions and conditions still apply; never a creation."
+  rules := [anyExcept ["account", "controller"] ["mint"] [.argEq 0 alice]]
+  batch := [
+    call token "transfer" [alice],
+    call "" "transfer" [alice],
+    call "dapp" "play" [alice, .u64 1],
+    call "account" "transfer" [alice],
+    call "account" "" [alice],
+    call "controller" "approve_change" [alice],
+    call "accoun" "transfer" [alice],
+    call "accounts" "transfer" [alice],
+    call token "mint" [alice],
+    call token "transfer" [bob],
+    create "account",
+    create "dapp"]
+
+def anyExceptNothingExcluded : Case where
+  name := "any-except-nothing-excluded"
+  description := "A rule on every contract but none allows a call to every contract, and no creation; one excluding only the empty id refuses exactly that id."
+  rules := [anyExcept [] [] [], anyExcept [""] [] []]
+  batch := [call token "transfer" [], call "" "transfer" [], create token]
+
+def anyExceptAttenuation : Case where
+  name := "attenuate-any-except-target"
+  description := "Attenuation never changes a rule's target: dropping, adding a condition, removing or restricting functions, removing signers, raising the threshold, adding and tightening a cap and lowering the last ledger keep a rule on every contract but a list as it was, so it still refuses the listed contracts."
+  rules := [
+    { anyExcept ["account"] ["mint"] [] with
+      signers := [.delegated (s "ops"), .delegated (s "ci")], threshold := 1 },
+    rule "vault" ["deposit"] []]
+  batch := [
+    call "dapp" "play" [alice],
+    call token "transfer" [alice, bob, .i128 5],
+    call "account" "execute" [],
+    call "vault" "deposit" []]
+  authenticated := [.delegated (s "ops")]
+  attenuations := [
+    [.addCond 0 (.argEq 0 alice)],
+    [.removeFunctions 0 [s "play"]],
+    [.restrictFunctions 0 [s "transfer", s "mint"]],
+    [.removeSigners 0 [.delegated (s "ci")]],
+    [.raiseThreshold 0 2],
+    [.addCap 0 ⟨100, 10, 2⟩, .lowerCapLimit 0 50],
+    [.lowerValidUntil 0 10],
+    [.dropRule 1]]
+
 def ruleTimeIgnored : Case where
   name := "allows-reads-no-time-or-generation"
   description := "allows and allows_all read neither a rule's last ledger nor its generation: rules valid until ledger 0 and issued under generation 2^64 - 1 allow as they would without them."
@@ -828,6 +880,7 @@ def all : List Case := [
   batchAllPresent, removeSigners, raiseThreshold, signerChains,
   capsLeaveVerdicts, addCap, lowerCapLimit, lengthenCapPeriod, capChains,
   wildcardFunctions, ruleTimeIgnored, argIn, argStrPrefix, argEqString, removeFunctionsWildcard,
-  restrictFunctions, lowerValidUntil]
+  restrictFunctions, lowerValidUntil, anyExceptTarget, anyExceptNothingExcluded,
+  anyExceptAttenuation]
 
 end Conformance.Cases

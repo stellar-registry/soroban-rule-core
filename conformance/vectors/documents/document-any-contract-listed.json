@@ -1,0 +1,109 @@
+{
+  "format": 1,
+  "name": "document-any-contract-listed",
+  "description": "An any-contract rule listing play and mint, with no recovery configured, lowers to play alone on every contract but the account: play is authorized on any other contract, mint, which it lists, and another function are refused, and so is play on the account.",
+  "document": {
+    "signers": [
+      {
+        "id": "6369",
+        "signer": {"external": {"verifier": "7665726966696572", "key": "63692d6b6579"}}
+      },
+      {"id": "6f7073", "signer": {"delegated": {"address": "6f7073"}}}
+    ],
+    "rules": [
+      {
+        "scope": "self_admin",
+        "principals": {"all": ["6f7073"]},
+        "functions": null,
+        "args": null,
+        "not_after_ledger": null,
+        "cap": null
+      },
+      {
+        "scope": "any_contract",
+        "principals": {"all": ["6f7073"]},
+        "functions": ["706c6179", "6d696e74"],
+        "args": null,
+        "not_after_ledger": null,
+        "cap": null
+      }
+    ],
+    "recovery": null
+  },
+  "account": "6163636f756e74",
+  "scoped": null,
+  "lowered": {
+    "ok": [
+      {
+        "contract": "6163636f756e74",
+        "functions": {"any_except": []},
+        "conds": [],
+        "signers": [{"delegated": {"address": "6f7073"}}],
+        "threshold": 1,
+        "cap": null,
+        "valid_until": null,
+        "generation": null
+      },
+      {
+        "contract": {"any_except": ["6163636f756e74"]},
+        "functions": {"only": ["706c6179"]},
+        "conds": [],
+        "signers": [{"delegated": {"address": "6f7073"}}],
+        "threshold": 1,
+        "cap": null,
+        "valid_until": null,
+        "generation": null
+      }
+    ]
+  },
+  "authorizations": [
+    {
+      "batch": [{"call": {"contract": "64617070", "function": "706c6179", "args": []}}],
+      "choices": [1],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {"ok": [{"history": [], "total": "0"}, {"history": [], "total": "0"}]}
+    },
+    {
+      "batch": [{"call": {"contract": "636f6e74726f6c6c6572", "function": "706c6179", "args": []}}],
+      "choices": [1],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": {"ok": [{"history": [], "total": "0"}, {"history": [], "total": "0"}]}
+    },
+    {
+      "batch": [
+        {
+          "call": {
+            "contract": "746f6b656e",
+            "function": "6d696e74",
+            "args": [{"address": "6163636f756e74"}, {"i128": "5"}]
+          }
+        }
+      ],
+      "choices": [1],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [{"call": {"contract": "64617070", "function": "6f74686572", "args": []}}],
+      "choices": [1],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    },
+    {
+      "batch": [{"call": {"contract": "6163636f756e74", "function": "706c6179", "args": []}}],
+      "choices": [1],
+      "authenticated": [{"delegated": {"address": "6f7073"}}],
+      "now": 500,
+      "generation": "0",
+      "expected": "refused"
+    }
+  ]
+}

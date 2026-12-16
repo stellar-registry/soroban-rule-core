@@ -14,8 +14,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use rule_eval::{
-    AttenuationError, Cap, Cond, Context, Functions, Rule, Signer, Val, add_cap, add_cond, allows,
-    allows_all, drop_rule, lengthen_cap_period, lower_cap_limit, lower_valid_until,
+    AttenuationError, Cap, Cond, Context, Functions, Rule, Signer, Target, Val, add_cap, add_cond,
+    allows, allows_all, drop_rule, lengthen_cap_period, lower_cap_limit, lower_valid_until,
     raise_threshold, remove_functions, remove_signers, restrict_functions, signer_eq, val_eq,
 };
 use serde::Deserialize;
@@ -102,7 +102,9 @@ pub enum JsonError {
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct JsonRule {
-    pub contract: String,
+    /// The rule's target: one contract as hex, or every contract except a
+    /// list.
+    pub contract: JsonTarget,
     pub functions: JsonFunctions,
     pub conds: Vec<JsonCond>,
     pub signers: Vec<JsonSigner>,
@@ -127,6 +129,31 @@ pub fn decode_auth_root(root: &JsonAuthRoot) -> Result<rule_eval::AuthRoot, Stri
     Ok(rule_eval::AuthRoot {
         contract: decode_hex(&root.contract)?,
         function: decode_hex(&root.function)?,
+    })
+}
+
+/// A rule's target: `"<hex>"`, one contract, or `{"any_except": [hex, ...]}`,
+/// every contract except those listed.
+#[derive(Deserialize, Clone)]
+#[serde(untagged)]
+pub enum JsonTarget {
+    Contract(String),
+    AnyExcept(JsonAnyExcept),
+}
+
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct JsonAnyExcept {
+    pub any_except: Vec<String>,
+}
+
+/// # Errors
+///
+/// A string that is not hex.
+pub fn decode_target(t: &JsonTarget) -> Result<Target, String> {
+    Ok(match t {
+        JsonTarget::Contract(c) => Target::Contract(decode_hex(c)?),
+        JsonTarget::AnyExcept(e) => Target::AnyExcept(decode_hex_list(&e.any_except)?),
     })
 }
 
@@ -433,7 +460,7 @@ pub fn decode_rules(rules: &[JsonRule]) -> Result<Vec<Rule>, String> {
         .iter()
         .map(|r| {
             Ok(Rule {
-                contract: decode_hex(&r.contract)?,
+                target: decode_target(&r.contract)?,
                 functions: decode_functions(&r.functions)?,
                 conds: r.conds.iter().map(decode_cond).collect::<Result<_, _>>()?,
                 signers: decode_signers(&r.signers)?,
@@ -519,6 +546,14 @@ fn cond_eq(p: &Cond, q: &Cond) -> bool {
     }
 }
 
+fn target_eq(p: &Target, q: &Target) -> bool {
+    match (p, q) {
+        (Target::Contract(x), Target::Contract(y)) => x == y,
+        (Target::AnyExcept(x), Target::AnyExcept(y)) => x == y,
+        _ => false,
+    }
+}
+
 fn functions_eq(p: &Functions, q: &Functions) -> bool {
     match (p, q) {
         (Functions::Only(x), Functions::Only(y))
@@ -552,7 +587,7 @@ pub fn error_of(e: &AttenuationError) -> JsonError {
     }
 }
 
-/// Structural equality: same contract, same functions (the same kind, the
+/// Structural equality: same target, same functions (the same kind, the
 /// same names in the same order), same conditions in the same order, same
 /// signers in the same order, same threshold, same cap, same last ledger, same
 /// generation.
@@ -560,7 +595,7 @@ pub fn error_of(e: &AttenuationError) -> JsonError {
 pub fn rules_eq(xs: &[Rule], ys: &[Rule]) -> bool {
     xs.len() == ys.len()
         && xs.iter().zip(ys).all(|(x, y)| {
-            x.contract == y.contract
+            target_eq(&x.target, &y.target)
                 && functions_eq(&x.functions, &y.functions)
                 && x.conds.len() == y.conds.len()
                 && x.conds.iter().zip(&y.conds).all(|(p, q)| cond_eq(p, q))

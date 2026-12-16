@@ -405,6 +405,8 @@ info: 'RuleCore.Chain.Rule.allows_create' depends on axioms: [propext, Classical
 ---
 info: 'RuleCore.Chain.Rule.allows_eraseDups_signers' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
+info: 'RuleCore.Chain.Rule.allows_excluded_false' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
 info: 'RuleCore.Chain.Rule.allows_extension_false' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Chain.Rule.allows_false_of_functions_nil' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -428,6 +430,8 @@ info: 'RuleCore.Chain.Rule.denote_removeFunctions' depends on axioms: [propext, 
 info: 'RuleCore.Chain.Rule.denote_removeSigners' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Chain.Rule.denote_restrictFunctions' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Chain.Rule.mem_of_allows' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Chain.Rule.mem_present' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
@@ -607,6 +611,10 @@ info: 'RuleCore.Chain.Signer.delegated_ne_external' does not depend on any axiom
 ---
 info: 'RuleCore.Chain.Signer.external_eq_iff' depends on axioms: [propext]
 ---
+info: 'RuleCore.Chain.Target.mem_anyExcept' does not depend on any axioms
+---
+info: 'RuleCore.Chain.Target.mem_contract' does not depend on any axioms
+---
 info: 'RuleCore.Chain.Val.ne_of_kind_ne' does not depend on any axioms
 ---
 info: 'RuleCore.Chain.Val.string_ne_symbol' depends on axioms: [propext]
@@ -657,6 +665,14 @@ info: 'RuleCore.Document.Doc.lowerAll_eq_map' depends on axioms: [propext, Class
 ---
 info: 'RuleCore.Document.Doc.lowerRule_allows' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
+info: 'RuleCore.Document.Doc.lowerRule_anyContract_account' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Document.Doc.lowerRule_anyContract_excluded' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Document.Doc.lowerRule_anyContract_function' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Document.Doc.lowerRule_anyContract_target' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
 info: 'RuleCore.Document.Doc.lowerRules_allows' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Document.Doc.lowerRules_eq_append' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -664,6 +680,8 @@ info: 'RuleCore.Document.Doc.lowerRules_eq_append' depends on axioms: [propext, 
 info: 'RuleCore.Document.Doc.lowerScoped_allows' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Document.Doc.lowerScoped_allows_excluded' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Document.Doc.lowerScoped_anyContract' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Document.Doc.lowerScoped_attenuateAll_excluded' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
@@ -712,6 +730,8 @@ info: 'RuleCore.Document.Rule.Valid.notAfterPos' does not depend on any axioms
 info: 'RuleCore.Document.Rule.covers_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Document.Rule.lowerConds_all' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Document.Rule.mem_listedFunctions' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Document.Rule.mem_lowerFunctions' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
@@ -764,6 +784,8 @@ info: 'RuleCore.Equiv.allows_in_eq' depends on axioms: [propext, Classical.choic
 info: 'RuleCore.Equiv.amount_arg_val' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.any_bytes_eq_mem' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Equiv.any_contract_excluded_functions_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.any_excluded_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
@@ -887,8 +909,6 @@ info: 'RuleCore.Equiv.conds_copy_loop_eq' depends on axioms: [propext, Classical
 ---
 info: 'RuleCore.Equiv.conds_hold_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
-info: 'RuleCore.Equiv.contract_of_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
----
 info: 'RuleCore.Equiv.countFrom_first' depends on axioms: [propext, Quot.sound]
 ---
 info: 'RuleCore.Equiv.countFrom_first_from' depends on axioms: [propext, Quot.sound]
@@ -976,6 +996,8 @@ info: 'RuleCore.Equiv.denoteSigner_injective' depends on axioms: [propext, Class
 info: 'RuleCore.Equiv.denoteSigners_injective' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.denoteSpend_injective' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Equiv.denoteTarget_injective' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.denoteTree_drop' depends on axioms: [propext]
 ---
@@ -1115,6 +1137,8 @@ info: 'RuleCore.Equiv.lower_cap_limit_ok' depends on axioms: [propext, Classical
 ---
 info: 'RuleCore.Equiv.lower_conds_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
+info: 'RuleCore.Equiv.lower_each_loop_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
 info: 'RuleCore.Equiv.lower_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.lower_full' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -1126,8 +1150,6 @@ info: 'RuleCore.Equiv.lower_pred_eq' depends on axioms: [propext, Classical.choi
 info: 'RuleCore.Equiv.lower_rule_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.lower_rules_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
----
-info: 'RuleCore.Equiv.lower_rules_loop_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.lower_scoped_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
@@ -1243,6 +1265,8 @@ info: 'RuleCore.Equiv.rule_allows_in_eq' depends on axioms: [propext, Classical.
 ---
 info: 'RuleCore.Equiv.rule_copy_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
+info: 'RuleCore.Equiv.rule_functions_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
 info: 'RuleCore.Equiv.rule_within_functions_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.rule_without_functions_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -1302,6 +1326,12 @@ info: 'RuleCore.Equiv.stale_eq' depends on axioms: [propext, Classical.choice, Q
 info: 'RuleCore.Equiv.strings_within_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.strings_within_loop_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Equiv.target_copy_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Equiv.target_match_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Equiv.target_of_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Equiv.threshold_of_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
@@ -1499,6 +1529,10 @@ info: 'RuleCore.Extracted.lower_allows' depends on axioms: [propext, Classical.c
 ---
 info: 'RuleCore.Extracted.lower_allows_of_recovery_none' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
+info: 'RuleCore.Extracted.lower_anyContract_excluded' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Extracted.lower_anyContract_function' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
 info: 'RuleCore.Extracted.lower_authorize' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Extracted.lower_cap_limit_narrower' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -1507,9 +1541,13 @@ info: 'RuleCore.Extracted.lower_check_auth' depends on axioms: [propext, Classic
 ---
 info: 'RuleCore.Extracted.lower_generation' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
+info: 'RuleCore.Extracted.lower_get' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
 info: 'RuleCore.Extracted.lower_scoped_allows' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Extracted.lower_scoped_allows_excluded' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Extracted.lower_scoped_anyContract' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Extracted.lower_scoped_authorize' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
@@ -1538,6 +1576,10 @@ info: 'RuleCore.Extracted.restrict_functions_narrower' depends on axioms: [prope
 info: 'RuleCore.Extracted.rule_allows_call' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Extracted.rule_allows_congr_signers' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Extracted.rule_allows_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+---
+info: 'RuleCore.Extracted.rule_allows_excluded_false' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---
 info: 'RuleCore.Extracted.rule_allows_extension_false' depends on axioms: [propext, Classical.choice, Quot.sound]
 ---

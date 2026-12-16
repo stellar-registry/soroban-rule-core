@@ -46,6 +46,7 @@ fn document_traces_cover_every_construct_and_outcome() {
             seen.insert(match r.scope {
                 JsonScope::SelfAdmin => "self-admin scope",
                 JsonScope::Contract(_) => "contract scope",
+                JsonScope::AnyContract => "any-contract scope",
             });
             seen.insert(match r.principals {
                 JsonPrincipals::All(_) => "all principals",
@@ -92,6 +93,7 @@ fn document_traces_cover_every_construct_and_outcome() {
         "recovery configured",
         "self-admin scope",
         "contract scope",
+        "any-contract scope",
         "all principals",
         "threshold principals",
         "no function list",

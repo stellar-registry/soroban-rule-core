@@ -20,10 +20,12 @@ The translated lowering (`rule_eval.lowering` and `rule_eval.scoped` in
 lowering terminates and never panics. The steps are proven one by one: the
 names `transfer` and `apply_doc` (`transfer_eq`, `apply_doc_eq`), the `u32` XDR
 (`u32_xdr_eq`), signer resolution (`resolve_eq`, `named_eq`), the threshold
-(`threshold_of_eq`), the contract (`contract_of_eq`), the functions
-(`lower_functions_eq`), the conditions (`strings_within_eq`, `lower_pred_eq`,
+(`threshold_of_eq`), the target (`target_of_eq`, with `excluded_eq`), the
+functions (`any_contract_excluded_functions_eq`, `rule_functions_eq`,
+`lower_functions_eq`), the conditions (`strings_within_eq`, `lower_pred_eq`,
 `lower_args_eq`, `lower_conds_eq`), the cap and the last ledger (`lower_cap_eq`,
-`last_ledger_eq`), one rule (`lower_rule_eq`), the rules (`lower_rules_eq`),
+`last_ledger_eq`), one rule (`lower_rule_eq`), the rules (`lower_each_loop_eq`,
+`lower_rules_eq`),
 the recovery rule (`recovery_rule_eq`) and the excluded scopes
 (`any_excluded_eq`).
 
@@ -59,6 +61,33 @@ theorem apply_doc_eq :
     [97#u8, 112#u8, 112#u8, 108#u8, 121#u8, 95#u8, 100#u8, 111#u8, 99#u8])⟩, ?_, ?_⟩
   · simp only [rule_eval.lowering.apply_doc, lift, bind_ok, bytes_copy_eq]
   · simp only [denoteBytes, bytesOf, alloc.vec.Vec.val, array_slice_val]
+    rfl
+
+theorem any_contract_excluded_functions_eq :
+    ∃ v, rule_eval.lowering.any_contract_excluded_functions = ok v ∧
+      v.val.map denoteBytes = Document.anyContractExcludedFunctions := by
+  obtain ⟨o1, h1, h1v⟩ := push_eq (alloc.vec.Vec.new (alloc.vec.Vec Std.U8))
+    ⟨Array.to_slice (Array.make 15#usize
+      [115#u8, 117#u8, 98#u8, 109#u8, 105#u8, 116#u8, 95#u8, 103#u8, 117#u8, 97#u8, 114#u8, 100#u8, 105#u8, 97#u8, 110#u8])⟩ (by simp; scalar_tac)
+  obtain ⟨o2, h2, h2v⟩ := push_eq o1
+    ⟨Array.to_slice (Array.make 14#usize
+      [97#u8, 112#u8, 112#u8, 114#u8, 111#u8, 118#u8, 101#u8, 95#u8, 99#u8, 104#u8, 97#u8, 110#u8, 103#u8, 101#u8])⟩ (by rw [h1v]; simp; scalar_tac)
+  obtain ⟨o3, h3, h3v⟩ := push_eq o2
+    ⟨Array.to_slice (Array.make 4#usize
+      [109#u8, 105#u8, 110#u8, 116#u8])⟩ (by rw [h2v, h1v]; simp; scalar_tac)
+  obtain ⟨o4, h4, h4v⟩ := push_eq o3
+    ⟨Array.to_slice (Array.make 8#usize
+      [99#u8, 108#u8, 97#u8, 119#u8, 98#u8, 97#u8, 99#u8, 107#u8])⟩ (by rw [h3v, h2v, h1v]; simp; scalar_tac)
+  obtain ⟨o5, h5, h5v⟩ := push_eq o4
+    ⟨Array.to_slice (Array.make 9#usize
+      [115#u8, 101#u8, 116#u8, 95#u8, 97#u8, 100#u8, 109#u8, 105#u8, 110#u8])⟩ (by rw [h4v, h3v, h2v, h1v]; simp; scalar_tac)
+  obtain ⟨o6, h6, h6v⟩ := push_eq o5
+    ⟨Array.to_slice (Array.make 14#usize
+      [115#u8, 101#u8, 116#u8, 95#u8, 97#u8, 117#u8, 116#u8, 104#u8, 111#u8, 114#u8, 105#u8, 122#u8, 101#u8, 100#u8])⟩ (by rw [h5v, h4v, h3v, h2v, h1v]; simp; scalar_tac)
+  refine ⟨o6, ?_, ?_⟩
+  · simp only [rule_eval.lowering.any_contract_excluded_functions, lift, bind_ok, bytes_copy_eq,
+      h1, h2, h3, h4, h5, h6]
+  · rw [h6v, h5v, h4v, h3v, h2v, h1v]
     rfl
 
 /-- A byte of a `u32`, as a cast of its value modulo 256. -/
@@ -260,14 +289,18 @@ theorem threshold_of_eq (p : rule_eval.document.Principals) (count : Usize) :
         exact Nat.mod_eq_of_lt (by simp; omega)
 
 
-/-! ## Contract and functions -/
+/-! ## Target and functions -/
 
-theorem contract_of_eq (sc : rule_eval.document.Scope) (account : Slice Std.U8) :
-    ∃ c, rule_eval.lowering.contract_of sc account = ok c ∧
-      denoteBytes c = (denoteScope sc).contractOn (bytesOf account.val) := by
+theorem target_of_eq (sc : rule_eval.document.Scope) (account : Slice Std.U8)
+    (ex : Slice (alloc.vec.Vec Std.U8)) :
+    ∃ t, rule_eval.lowering.target_of sc account ex = ok t ∧
+      denoteTarget t = (denoteScope sc).targetOn (bytesOf account.val) (ex.val.map denoteBytes) := by
   cases sc with
-  | Contract a => exact ⟨a, by simp [rule_eval.lowering.contract_of, bytes_copy_deref], rfl⟩
-  | SelfAdmin => exact ⟨⟨account⟩, by simp [rule_eval.lowering.contract_of, bytes_copy_eq], rfl⟩
+  | Contract a => exact ⟨.Contract a, by simp [rule_eval.lowering.target_of, bytes_copy_deref], rfl⟩
+  | SelfAdmin =>
+    exact ⟨.Contract ⟨account⟩, by simp [rule_eval.lowering.target_of, bytes_copy_eq], rfl⟩
+  | AnyContract =>
+    exact ⟨.AnyExcept ⟨ex⟩, by simp [rule_eval.lowering.target_of, bytes_list_copy_eq], rfl⟩
 
 theorem covers_transfer_eq (fs : Option (alloc.vec.Vec (alloc.vec.Vec Std.U8))) :
     rule_eval.lowering.covers_transfer fs =
@@ -282,9 +315,10 @@ theorem covers_transfer_eq (fs : Option (alloc.vec.Vec (alloc.vec.Vec Std.U8))) 
     simp only [denoteBytes] at hd
     rw [hd]
 
-theorem lower_functions_eq (r : rule_eval.document.DocRule) :
-    ∃ f, rule_eval.lowering.lower_functions r.functions r.cap = ok f ∧
-      denoteFunctions f = (denoteDocRule r).lowerFunctions := by
+theorem rule_functions_eq (r : rule_eval.document.DocRule) :
+    ∃ f, rule_eval.lowering.rule_functions r.functions r.cap = ok f ∧
+      denoteFunctions f = (denoteDocRule r).listedFunctions ∧
+      ∀ removed, f = .AnyExcept removed → removed.val = [] := by
   obtain ⟨v, hv, hd⟩ := transfer_eq
   rcases r with ⟨sc, p, fs, args, na, cap⟩
   cases cap with
@@ -292,27 +326,60 @@ theorem lower_functions_eq (r : rule_eval.document.DocRule) :
     cases fs with
     | none =>
       exact ⟨.AnyExcept (alloc.vec.Vec.new _),
-        by simp [rule_eval.lowering.lower_functions, rule_eval.lowering.listed_functions],
-        by simp [denoteFunctions, denoteDocRule, Document.Rule.lowerFunctions]⟩
+        by simp [rule_eval.lowering.rule_functions, rule_eval.lowering.listed_functions],
+        by simp [denoteFunctions, denoteDocRule, Document.Rule.listedFunctions],
+        fun _ h => by cases h; rfl⟩
     | some l =>
-      exact ⟨.Only l, by simp [rule_eval.lowering.lower_functions,
+      exact ⟨.Only l, by simp [rule_eval.lowering.rule_functions,
         rule_eval.lowering.listed_functions, bytes_list_copy_deref],
-        by simp [denoteFunctions, denoteDocRule, Document.Rule.lowerFunctions]⟩
+        by simp [denoteFunctions, denoteDocRule, Document.Rule.listedFunctions],
+        fun _ h => by cases h⟩
   | some k =>
     have hc := covers_transfer_eq fs
     cases hb : Document.coversTransfer (fs.map fun l => l.val.map denoteBytes) with
     | false =>
-      refine ⟨.Only (alloc.vec.Vec.new _), ?_, ?_⟩
-      · simp [rule_eval.lowering.lower_functions, rule_eval.lowering.capped_functions, hc, hb]
-      · simp [denoteFunctions, denoteDocRule, Document.Rule.lowerFunctions, hb]
+      refine ⟨.Only (alloc.vec.Vec.new _), ?_, ?_, fun _ h => by cases h⟩
+      · simp [rule_eval.lowering.rule_functions, rule_eval.lowering.capped_functions, hc, hb]
+      · simp [denoteFunctions, denoteDocRule, Document.Rule.listedFunctions, hb]
     | true =>
       obtain ⟨out, hp, hpv⟩ := push_eq (alloc.vec.Vec.new (alloc.vec.Vec Std.U8)) v
         (by simp; scalar_tac)
-      refine ⟨.Only out, ?_, ?_⟩
-      · simp [rule_eval.lowering.lower_functions, rule_eval.lowering.capped_functions, hc, hb,
+      refine ⟨.Only out, ?_, ?_, fun _ h => by cases h⟩
+      · simp [rule_eval.lowering.rule_functions, rule_eval.lowering.capped_functions, hc, hb,
           hv, hp]
-      · simp only [denoteFunctions, denoteDocRule, Document.Rule.lowerFunctions, hb, ↓reduceIte,
+      · simp only [denoteFunctions, denoteDocRule, Document.Rule.listedFunctions, hb, ↓reduceIte,
           Option.map_some, hpv, vec_new_val, List.nil_append, List.map_cons, List.map_nil, hd]
+
+theorem lower_functions_eq (r : rule_eval.document.DocRule) :
+    ∃ f, rule_eval.lowering.lower_functions r.scope r.functions r.cap = ok f ∧
+      denoteFunctions f = (denoteDocRule r).lowerFunctions := by
+  obtain ⟨l, hl, hlv, hroom⟩ := rule_functions_eq r
+  cases hs : r.scope with
+  | Contract a =>
+    refine ⟨l, by simp [rule_eval.lowering.lower_functions, hl, rule_eval.lowering.scope_functions],
+      ?_⟩
+    simp [Document.Rule.lowerFunctions, denoteDocRule, hs, denoteScope, hlv]
+  | SelfAdmin =>
+    refine ⟨l, by simp [rule_eval.lowering.lower_functions, hl, rule_eval.lowering.scope_functions],
+      ?_⟩
+    simp [Document.Rule.lowerFunctions, denoteDocRule, hs, denoteScope, hlv]
+  | AnyContract =>
+    obtain ⟨v, hv, hvd⟩ := any_contract_excluded_functions_eq
+    have hlen : (alloc.vec.Vec.deref v).length = 6 := by
+      have := congrArg List.length hvd
+      simp only [List.length_map] at this
+      simp only [Slice.length, vec_deref_val, this]
+      rfl
+    have hr : FunctionsRoom l (alloc.vec.Vec.deref v) := by
+      intro removed h
+      rw [hroom removed h, hlen]
+      simp only [List.length_nil, Nat.zero_add]
+      scalar_tac
+    obtain ⟨f, hf, hfv⟩ := functions_without_eq l (alloc.vec.Vec.deref v) hr
+    refine ⟨f, by simp [rule_eval.lowering.lower_functions, hl, rule_eval.lowering.scope_functions,
+      hv, hf], ?_⟩
+    simp only [hfv, vec_deref_val, hvd, hlv, Document.Rule.lowerFunctions, denoteDocRule, hs,
+      denoteScope]
 
 /-! ## Conditions -/
 
@@ -484,6 +551,41 @@ theorem lower_conds_eq (r : rule_eval.document.DocRule) (account : Slice Std.U8)
         by simp [denoteDocRule, Document.Rule.lowerConds, hv, hbv]⟩
 
 
+/-! ## The excluded set -/
+
+@[simp] theorem vec_deref_mk {α : Type} (v : alloc.vec.Vec α) :
+    (⟨alloc.vec.Vec.deref v⟩ : alloc.vec.Vec α) = v :=
+  (vec_mk_deref v).symm
+
+@[simp] theorem vec_mk_val {α : Type} (s : Slice α) : (⟨s⟩ : alloc.vec.Vec α).val = s.val := rfl
+
+theorem excluded_eq (admin : rule_eval.document.Doc) (account : Slice Std.U8) :
+    ∃ out, rule_eval.scoped.excluded admin account = ok out ∧
+      out.val.map denoteBytes = (denoteDoc admin).excluded (bytesOf account.val) := by
+  obtain ⟨o1, h1, h1v⟩ := push_eq (alloc.vec.Vec.new (alloc.vec.Vec Std.U8)) ⟨account⟩
+    (by simp; scalar_tac)
+  cases hrc : admin.recovery with
+  | none =>
+    refine ⟨o1, ?_, ?_⟩
+    · simp [rule_eval.scoped.excluded, bytes_copy_eq, h1, hrc]
+    · simp [h1v, Document.Doc.excluded, denoteDoc, hrc, denoteBytes]
+  | some rc =>
+    obtain ⟨o2, h2, h2v⟩ := push_eq o1 rc.controller (by rw [h1v]; simp; scalar_tac)
+    cases hz : rc.zk with
+    | none =>
+      refine ⟨o2, ?_, ?_⟩
+      · simp only [rule_eval.scoped.excluded, bytes_copy_eq, vec_deref_mk, h1, h2, hrc, hz,
+          bind_ok]
+      · simp [h2v, h1v, Document.Doc.excluded, denoteDoc, hrc, denoteRecovery, hz, denoteBytes]
+    | some z =>
+      obtain ⟨o3, h3, h3v⟩ := push_eq o2 z.adapter (by rw [h2v, h1v]; simp; scalar_tac)
+      obtain ⟨o4, h4, h4v⟩ := push_eq o3 z.pool (by rw [h3v, h2v, h1v]; simp; scalar_tac)
+      refine ⟨o4, ?_, ?_⟩
+      · simp only [rule_eval.scoped.excluded, bytes_copy_eq, vec_deref_mk, h1, h2, h3, h4,
+          hrc, hz, bind_ok]
+      · simp [h4v, h3v, h2v, h1v, Document.Doc.excluded, denoteDoc, hrc, denoteRecovery, hz,
+          denoteZk, denoteBytes]
+
 /-! ## One rule -/
 
 theorem lower_cap_eq (cap : Option rule_eval.document.DocCap) :
@@ -512,20 +614,26 @@ theorem last_ledger_eq (na : Option Std.U32) :
 rule to, for a document whose declared signers are those `signers` denotes. -/
 theorem lower_rule_eq {d : Document.Doc} {signers : Slice rule_eval.document.SignerDecl}
     (hs : d.signers = signers.val.map denoteDecl) (r : rule_eval.document.DocRule)
-    (account : Slice Std.U8) (gen : Option Std.U64) (hroom : ArgsRoom r) :
-    ∃ r', rule_eval.lowering.lower_rule r signers account gen = ok r' ∧
+    (account : Slice Std.U8) (ex : Slice (alloc.vec.Vec Std.U8))
+    (hex : ex.val.map denoteBytes = d.excluded (bytesOf account.val)) (gen : Option Std.U64)
+    (hroom : ArgsRoom r) :
+    ∃ r', rule_eval.lowering.lower_rule r signers account ex gen = ok r' ∧
       denoteRule r' = d.lowerRule (bytesOf account.val) (gen.map denoteU64) (denoteDocRule r) := by
   obtain ⟨ids, hids, hidsv⟩ := principal_ids_eq r.principals
   obtain ⟨ss, hss, hssv⟩ := named_eq hs ids
   obtain ⟨t, ht, htv⟩ := threshold_of_eq r.principals (alloc.vec.Vec.len ss)
-  obtain ⟨c, hc, hcv⟩ := contract_of_eq r.scope account
+  obtain ⟨c, hc, hcv⟩ := target_of_eq r.scope account ex
+  rw [hex] at hcv
   obtain ⟨f, hf, hfv⟩ := lower_functions_eq r
   obtain ⟨cs, hcs, hcsv⟩ := lower_conds_eq r account hroom
   obtain ⟨k, hk, hkv⟩ := lower_cap_eq r.cap
   obtain ⟨v, hv, hvv⟩ := last_ledger_eq r.not_after_ledger
-  refine ⟨{ contract := c, functions := f, conds := cs, signers := ss, threshold := t,
+  refine ⟨{ target := c, functions := f, conds := cs, signers := ss, threshold := t,
             cap := k, valid_until := v, generation := gen,
-            auth_root := match r.scope with | .Contract _ => r.auth_root | .SelfAdmin => none }, ?_, ?_⟩
+            auth_root := match r.scope with
+              | .Contract _ => r.auth_root
+              | .SelfAdmin => none
+              | .AnyContract => r.auth_root }, ?_, ?_⟩
   · simp only [rule_eval.lowering.lower_rule, hids, hss, ht, hc, hf, hcs, hk, hv, bind_ok]
     cases r.scope <;> simp [auth_root_copy_eq]
   · have hnamed : ss.val.map denoteSigner = d.named (denoteDocRule r).principals := by
@@ -543,38 +651,41 @@ theorem lower_rule_eq {d : Document.Doc} {signers : Slice rule_eval.document.Sig
     · simp only [Document.Rule.effectiveRoot, denoteDocRule, denoteScope]
       cases r.scope <;> rfl
 
-theorem lower_rules_loop_eq {d : Document.Doc} {signers : Slice rule_eval.document.SignerDecl}
+theorem lower_each_loop_eq {d : Document.Doc} {signers : Slice rule_eval.document.SignerDecl}
     (hs : d.signers = signers.val.map denoteDecl) (rules : Slice rule_eval.document.DocRule)
-    (account : Slice Std.U8) (gen : Option Std.U64) (hroom : ∀ r ∈ rules.val, ArgsRoom r)
+    (account : Slice Std.U8) (ex : Slice (alloc.vec.Vec Std.U8))
+    (hex : ex.val.map denoteBytes = d.excluded (bytesOf account.val)) (gen : Option Std.U64)
+    (hroom : ∀ r ∈ rules.val, ArgsRoom r)
     (out : alloc.vec.Vec rule_eval.rule.Rule) (i : Usize) (h : out.val.length ≤ i.val) :
-    ∃ out', rule_eval.lowering.lower_rules_loop rules signers account gen out i = ok out' ∧
+    ∃ out', rule_eval.lowering.lower_each_loop rules signers account ex gen out i = ok out' ∧
       out'.val.map denoteRule = out.val.map denoteRule ++
         pushedFrom (fun _ r => some (d.lowerRule (bytesOf account.val) (gen.map denoteU64)
           (denoteDocRule r))) (rules.val.drop i.val) i.val := by
-  unfold rule_eval.lowering.lower_rules_loop
+  unfold rule_eval.lowering.lower_each_loop
   refine loop_build rules.val _ denoteRule _ ?_ ?_ out i h
   · intro out i hi hout
     obtain ⟨j, hj, hj'⟩ := incr_eq rules i hi
-    obtain ⟨r', hr, hrv⟩ := lower_rule_eq hs rules.val[i.val] account gen
+    obtain ⟨r', hr, hrv⟩ := lower_rule_eq hs rules.val[i.val] account ex hex gen
       (hroom _ (List.getElem_mem hi))
     obtain ⟨out', hp, hv⟩ := push_eq out r' (room_of_lt rules out i hi hout)
     refine ⟨out', j, hj', by simp [hv, hrv], ?_⟩
-    simp only [rule_eval.lowering.lower_rules_loop.body, slice_len_lt, hi, ↓reduceIte,
+    simp only [rule_eval.lowering.lower_each_loop.body, slice_len_lt, hi, ↓reduceIte,
       index_usize_eq _ _ hi, hr, bind_ok, hp, hj]
   · intro out i hi
     have : ¬ i.val < rules.length := by simp only [Slice.length]; omega
-    simp [rule_eval.lowering.lower_rules_loop.body, this]
+    simp [rule_eval.lowering.lower_each_loop.body, this]
 
 theorem lower_rules_eq (doc : rule_eval.document.Doc) (account : Slice Std.U8)
     (gen : Option Std.U64) (hroom : ∀ r ∈ doc.rules.val, ArgsRoom r) :
-    ∃ out, rule_eval.lowering.lower_rules (alloc.vec.Vec.deref doc.rules)
-        (alloc.vec.Vec.deref doc.signers) account gen = ok out ∧
+    ∃ out, rule_eval.lowering.lower_rules doc account gen = ok out ∧
       denoteRules out.val = (denoteDoc doc).lowerRules (bytesOf account.val) (gen.map denoteU64) := by
-  obtain ⟨out, h, hv⟩ := lower_rules_loop_eq (d := denoteDoc doc)
+  obtain ⟨ex, hex, hexv⟩ := excluded_eq doc account
+  obtain ⟨out, h, hv⟩ := lower_each_loop_eq (d := denoteDoc doc)
     (signers := alloc.vec.Vec.deref doc.signers) (by simp [denoteDoc])
-    (alloc.vec.Vec.deref doc.rules) account gen (by simpa using hroom) (alloc.vec.Vec.new _)
-    0#usize (by simp)
-  refine ⟨out, h, ?_⟩
+    (alloc.vec.Vec.deref doc.rules) account (alloc.vec.Vec.deref ex) (by simpa using hexv) gen
+    (by simpa using hroom) (alloc.vec.Vec.new _) 0#usize (by simp)
+  refine ⟨out, ?_, ?_⟩
+  · simp only [rule_eval.lowering.lower_rules, hex, bind_ok, rule_eval.lowering.lower_each, h]
   rw [denoteRules, hv]
   simp [pushedFrom_map, Document.Doc.lowerRules, denoteDoc, List.map_map, Function.comp_def]
 
@@ -582,7 +693,7 @@ theorem recovery_rule_eq (account : Slice Std.U8) :
     ∃ r, rule_eval.lowering.recovery_rule account = ok r ∧
       denoteRule r = Document.recoveryRule (bytesOf account.val) := by
   obtain ⟨v, hv, hvd⟩ := apply_doc_eq
-  refine ⟨{ contract := ⟨account⟩,
+  refine ⟨{ target := .Contract ⟨account⟩,
             functions := .Only ⟨Array.to_slice (Array.make 1#usize [v])⟩,
             conds := alloc.vec.Vec.new _, signers := alloc.vec.Vec.new _, threshold := 0#u32,
             cap := none, valid_until := none, generation := none, auth_root := none }, ?_, ?_⟩
@@ -648,45 +759,13 @@ theorem lower_full (doc : rule_eval.document.Doc) (account : Slice Std.U8)
 
 /-! ## Scoped documents -/
 
-@[simp] theorem vec_deref_mk {α : Type} (v : alloc.vec.Vec α) :
-    (⟨alloc.vec.Vec.deref v⟩ : alloc.vec.Vec α) = v :=
-  (vec_mk_deref v).symm
-
-@[simp] theorem vec_mk_val {α : Type} (s : Slice α) : (⟨s⟩ : alloc.vec.Vec α).val = s.val := rfl
-
-theorem excluded_eq (admin : rule_eval.document.Doc) (account : Slice Std.U8) :
-    ∃ out, rule_eval.scoped.excluded admin account = ok out ∧
-      out.val.map denoteBytes = (denoteDoc admin).excluded (bytesOf account.val) := by
-  obtain ⟨o1, h1, h1v⟩ := push_eq (alloc.vec.Vec.new (alloc.vec.Vec Std.U8)) ⟨account⟩
-    (by simp; scalar_tac)
-  cases hrc : admin.recovery with
-  | none =>
-    refine ⟨o1, ?_, ?_⟩
-    · simp [rule_eval.scoped.excluded, bytes_copy_eq, h1, hrc]
-    · simp [h1v, Document.Doc.excluded, denoteDoc, hrc, denoteBytes]
-  | some rc =>
-    obtain ⟨o2, h2, h2v⟩ := push_eq o1 rc.controller (by rw [h1v]; simp; scalar_tac)
-    cases hz : rc.zk with
-    | none =>
-      refine ⟨o2, ?_, ?_⟩
-      · simp only [rule_eval.scoped.excluded, bytes_copy_eq, vec_deref_mk, h1, h2, hrc, hz,
-          bind_ok]
-      · simp [h2v, h1v, Document.Doc.excluded, denoteDoc, hrc, denoteRecovery, hz, denoteBytes]
-    | some z =>
-      obtain ⟨o3, h3, h3v⟩ := push_eq o2 z.adapter (by rw [h2v, h1v]; simp; scalar_tac)
-      obtain ⟨o4, h4, h4v⟩ := push_eq o3 z.pool (by rw [h3v, h2v, h1v]; simp; scalar_tac)
-      refine ⟨o4, ?_, ?_⟩
-      · simp only [rule_eval.scoped.excluded, bytes_copy_eq, vec_deref_mk, h1, h2, h3, h4,
-          hrc, hz, bind_ok]
-      · simp [h4v, h3v, h2v, h1v, Document.Doc.excluded, denoteDoc, hrc, denoteRecovery, hz,
-          denoteZk, denoteBytes]
-
 theorem scope_excluded_eq (sc : rule_eval.document.Scope) (account : Slice Std.U8)
     (ex : Slice (alloc.vec.Vec Std.U8)) :
     rule_eval.scoped.scope_excluded sc account ex =
       ok ((denoteScope sc).excludedBy (bytesOf account.val) (ex.val.map denoteBytes)) := by
   cases sc with
   | SelfAdmin => rfl
+  | AnyContract => rfl
   | Contract a =>
     simp only [rule_eval.scoped.scope_excluded, bytes_eq_eq, vec_deref_val, bind_ok,
       bytes_in_eq, denoteScope, Document.Scope.excludedBy]

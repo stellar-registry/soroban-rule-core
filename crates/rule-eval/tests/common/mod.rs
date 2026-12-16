@@ -2,7 +2,7 @@
 //! by the integration tests.
 #![allow(dead_code)]
 
-use rule_eval::{Cap, Cond, Context, Functions, Rule, Signer, Val};
+use rule_eval::{Cap, Cond, Context, Functions, Rule, Signer, Target, Val};
 
 pub fn b(s: &str) -> Vec<u8> {
     s.as_bytes().to_vec()
@@ -33,7 +33,7 @@ pub fn signed_rule(
     threshold: u32,
 ) -> Rule {
     Rule {
-        contract: b(contract),
+        target: Target::Contract(b(contract)),
         functions: Functions::Only(functions.iter().map(|f| b(f)).collect()),
         conds,
         signers,
@@ -49,6 +49,14 @@ pub fn signed_rule(
 pub fn wildcard(r: Rule, except: &[&str]) -> Rule {
     Rule {
         functions: Functions::AnyExcept(except.iter().map(|f| b(f)).collect()),
+        ..r
+    }
+}
+
+/// `r` matching every contract except `except`.
+pub fn any_contract(r: Rule, except: &[&str]) -> Rule {
+    Rule {
+        target: Target::AnyExcept(except.iter().map(|c| b(c)).collect()),
         ..r
     }
 }
@@ -129,7 +137,7 @@ pub fn external(verifier: &str, key: &str) -> Signer {
 
 /// Structural equality on rules, for checking what an attenuation step built.
 pub fn rule_eq(x: &Rule, y: &Rule) -> bool {
-    x.contract == y.contract
+    target_eq(&x.target, &y.target)
         && functions_eq(&x.functions, &y.functions)
         && x.conds.len() == y.conds.len()
         && x.conds.iter().zip(&y.conds).all(|(p, q)| cond_eq(p, q))
@@ -148,6 +156,14 @@ pub fn rule_eq(x: &Rule, y: &Rule) -> bool {
 
 pub fn rules_eq(xs: &[Rule], ys: &[Rule]) -> bool {
     xs.len() == ys.len() && xs.iter().zip(ys).all(|(x, y)| rule_eq(x, y))
+}
+
+pub fn target_eq(p: &Target, q: &Target) -> bool {
+    match (p, q) {
+        (Target::Contract(x), Target::Contract(y)) => x == y,
+        (Target::AnyExcept(x), Target::AnyExcept(y)) => x == y,
+        _ => false,
+    }
 }
 
 pub fn cond_eq(p: &Cond, q: &Cond) -> bool {
@@ -201,6 +217,19 @@ pub fn authenticated_lists() -> Vec<Vec<Signer>> {
 }
 
 pub const CONTRACTS: [&str; 2] = ["c1", "c2"];
+
+pub const TARGETS: usize = 3;
+
+/// The `k`-th target of a universe holding each universe contract and every
+/// contract but the first.
+pub fn target(k: usize) -> Target {
+    match k {
+        0 => Target::Contract(b(CONTRACTS[0])),
+        1 => Target::Contract(b(CONTRACTS[1])),
+        2 => Target::AnyExcept(vec![b(CONTRACTS[0])]),
+        _ => unreachable!(),
+    }
+}
 pub const FUNCTIONS: [&str; 2] = ["f", "g"];
 
 pub const VALS: usize = 11;
@@ -278,7 +307,8 @@ pub fn contexts() -> Vec<Context> {
 /// identical copies.
 #[derive(Clone, Copy, Debug)]
 pub struct RuleSpec {
-    pub contract: usize,
+    /// An index into the target universe.
+    pub target: usize,
     /// Bit `k` set: `FUNCTIONS[k]` is in the function list, or, for a
     /// wildcard, excluded from it.
     pub functions: u8,
@@ -295,7 +325,7 @@ impl RuleSpec {
             .map(|k| b(FUNCTIONS[k]))
             .collect();
         Rule {
-            contract: b(CONTRACTS[self.contract]),
+            target: target(self.target),
             functions: if self.wildcard {
                 Functions::AnyExcept(listed)
             } else {
@@ -312,7 +342,7 @@ impl RuleSpec {
     }
 }
 
-/// Every rule with a universe contract, any subset of the universe functions,
+/// Every rule with a universe target, any subset of the universe functions,
 /// and no condition, one condition, or two of the first `PAIRED_CONDS`; and
 /// every wildcard excluding any subset of the universe functions, with no
 /// condition or one of the conditions after them.
@@ -331,11 +361,11 @@ pub fn rule_specs() -> Vec<RuleSpec> {
         wildcard_conds.push([Some(p), None]);
     }
     let mut out = Vec::new();
-    for contract in 0..CONTRACTS.len() {
+    for target in 0..TARGETS {
         for functions in 0..(1u8 << FUNCTIONS.len()) {
             for conds in &cond_choices {
                 out.push(RuleSpec {
-                    contract,
+                    target,
                     functions,
                     wildcard: false,
                     conds: *conds,
@@ -343,7 +373,7 @@ pub fn rule_specs() -> Vec<RuleSpec> {
             }
             for conds in &wildcard_conds {
                 out.push(RuleSpec {
-                    contract,
+                    target,
                     functions,
                     wildcard: true,
                     conds: *conds,
@@ -451,12 +481,19 @@ pub fn ref_rule_allows(r: &Rule, c: &Context, authenticated: &[Signer]) -> bool 
             function,
             args,
         } => {
-            *contract == r.contract
+            ref_target_match(&r.target, contract)
                 && ref_functions_match(&r.functions, function)
                 && r.conds.iter().all(|k| ref_cond_holds(k, args))
                 && ref_signers_met(&r.signers, r.threshold, authenticated)
         }
         Context::Create { .. } => false,
+    }
+}
+
+pub fn ref_target_match(t: &Target, contract: &[u8]) -> bool {
+    match t {
+        Target::Contract(c) => c.as_slice() == contract,
+        Target::AnyExcept(excluded) => !excluded.iter().any(|e| e.as_slice() == contract),
     }
 }
 
@@ -513,9 +550,16 @@ pub fn copy_signer(s: &Signer) -> Signer {
     }
 }
 
+pub fn copy_target(t: &Target) -> Target {
+    match t {
+        Target::Contract(c) => Target::Contract(c.clone()),
+        Target::AnyExcept(excluded) => Target::AnyExcept(excluded.clone()),
+    }
+}
+
 pub fn copy_rule(r: &Rule) -> Rule {
     Rule {
-        contract: r.contract.clone(),
+        target: copy_target(&r.target),
         functions: copy_functions(&r.functions),
         conds: r.conds.iter().map(copy_cond).collect(),
         signers: r.signers.iter().map(copy_signer).collect(),

@@ -12,12 +12,10 @@
 
 use alloc::vec::Vec;
 
-use crate::bytes::{
-    bytes_copy, bytes_list_copy, bytes_list_extend, bytes_list_within, bytes_list_without,
-};
+use crate::bytes::{bytes_list_copy, bytes_list_extend, bytes_list_within, bytes_list_without};
 use crate::rule::{
     Cap, Cond, Functions, Rule, auth_root_copy, cap_copy, cap_option_copy, cap_valid, cond_copy,
-    conds_copy, functions_copy, rule_copy,
+    conds_copy, functions_copy, rule_copy, target_copy,
 };
 use crate::signer::{Signer, signers_copy, signers_without};
 
@@ -116,7 +114,7 @@ pub fn remove_functions(
 }
 
 /// `current` without the functions in `functions`.
-fn functions_without(current: &Functions, functions: &[Vec<u8>]) -> Functions {
+pub(crate) fn functions_without(current: &Functions, functions: &[Vec<u8>]) -> Functions {
     match current {
         Functions::AnyExcept(removed) => {
             Functions::AnyExcept(bytes_list_extend(bytes_list_copy(removed), functions))
@@ -128,7 +126,7 @@ fn functions_without(current: &Functions, functions: &[Vec<u8>]) -> Functions {
 /// A copy of `r` without the functions in `functions`.
 fn rule_without_functions(r: &Rule, functions: &[Vec<u8>]) -> Rule {
     Rule {
-        contract: bytes_copy(&r.contract),
+        target: target_copy(&r.target),
         functions: functions_without(&r.functions, functions),
         conds: conds_copy(&r.conds),
         signers: signers_copy(&r.signers),
@@ -180,7 +178,7 @@ fn functions_within(current: &Functions, functions: &[Vec<u8>]) -> Functions {
 /// A copy of `r` with its functions restricted to those in `functions`.
 fn rule_within_functions(r: &Rule, functions: &[Vec<u8>]) -> Rule {
     Rule {
-        contract: bytes_copy(&r.contract),
+        target: target_copy(&r.target),
         functions: functions_within(&r.functions, functions),
         conds: conds_copy(&r.conds),
         signers: signers_copy(&r.signers),
@@ -223,7 +221,7 @@ pub fn remove_signers(
 /// A copy of `r` without the signers in `signers`.
 fn rule_without_signers(r: &Rule, signers: &[Signer]) -> Rule {
     Rule {
-        contract: bytes_copy(&r.contract),
+        target: target_copy(&r.target),
         functions: functions_copy(&r.functions),
         conds: conds_copy(&r.conds),
         signers: signers_without(&r.signers, signers),

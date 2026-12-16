@@ -96,11 +96,9 @@ fn an_external_reference_reaches_rule_eval_as_its_xdr() {
     assert_eq!(Executable::Wasm([3; 32]).id(), vec![3; 32]);
 }
 
-/// A creation reaches `rule-eval` as a creation, which no rule allows.
-#[test]
-fn creations_reach_rule_eval_as_creations() {
-    let rule = rule_eval::Rule {
-        contract: address_xdr(&Address::Contract([1; 32])),
+fn wildcard_on(target: rule_eval::Target) -> rule_eval::Rule {
+    rule_eval::Rule {
+        target,
         functions: rule_eval::Functions::AnyExcept(vec![]),
         conds: vec![],
         signers: vec![],
@@ -109,15 +107,28 @@ fn creations_reach_rule_eval_as_creations() {
         valid_until: None,
         generation: None,
         auth_root: None,
-    };
-    let contexts = contexts_to_rule_eval(&creations());
-    for c in &contexts {
-        assert!(matches!(c, rule_eval::Context::Create { .. }));
-        assert!(!rule_eval::allows(std::slice::from_ref(&rule), c, &[]));
     }
-    assert!(rule_eval::allows(
-        std::slice::from_ref(&rule),
-        &to_rule_eval(&call()),
-        &[]
-    ));
+}
+
+/// A creation reaches `rule-eval` as a creation, which no rule allows, not
+/// even one on every contract.
+#[test]
+fn creations_reach_rule_eval_as_creations() {
+    for rule in [
+        wildcard_on(rule_eval::Target::Contract(address_xdr(
+            &Address::Contract([1; 32]),
+        ))),
+        wildcard_on(rule_eval::Target::AnyExcept(vec![])),
+    ] {
+        let contexts = contexts_to_rule_eval(&creations());
+        for c in &contexts {
+            assert!(matches!(c, rule_eval::Context::Create { .. }));
+            assert!(!rule_eval::allows(std::slice::from_ref(&rule), c, &[]));
+        }
+        assert!(rule_eval::allows(
+            std::slice::from_ref(&rule),
+            &to_rule_eval(&call()),
+            &[]
+        ));
+    }
 }

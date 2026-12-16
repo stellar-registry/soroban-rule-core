@@ -100,7 +100,7 @@ range.
 `formal/RuleCore/Vocab/Chain.lean` is the concrete vocabulary:
 
 - a context is a call (contract, function, arguments) or a contract creation;
-- a rule names one contract, a list of functions and conditions on that call's arguments;
+- a rule names one contract, a list of functions and conditions on that call's arguments (from Milestone 4, it may instead target every contract but a list);
 - `argEq index v` holds when argument `index` exists and equals `v`;
 - `argI128AtMost index n` holds when argument `index` exists, is an `i128`, and is at most `n`;
 - values are `i128`, `u64`, `bool`, `bytes`, `address`, `symbol` and `other`, which carries the full XDR;
@@ -591,7 +591,7 @@ plain data. Its types mirror `perch_ir`'s (`crates/perch-ir/src/doc.rs` of
 `bitswell-hq/stellar-registry__perch` at `dff2a73`) without depending on Perch:
 
 - declared signers, each an id and an OpenZeppelin signer;
-- rules, each with a scope (a contract, or the account itself for `SelfAdmin`), principals (`All` of some ids, or `Threshold` of some ids and `m`), an optional function list, optional argument predicates (`IsSelf`, `AddressEq`, `StringIn`, `StringPrefix`, `U32Eq`), an optional not-after ledger and an optional cap (a limit and a period);
+- rules, each with a scope (a contract, the account itself for `SelfAdmin`, or every contract but the excluded set for `AnyContract`), principals (`All` of some ids, or `Threshold` of some ids and `m`), an optional function list, optional argument predicates (`IsSelf`, `AddressEq`, `StringIn`, `StringPrefix`, `U32Eq`), an optional not-after ledger and an optional cap (a limit and a period);
 - an optional recovery configuration, reduced to the contracts it names: the controller and, for a zero-knowledge factor, its adapter and pool.
 
 Identifiers are bytes: an address is its `ScAddress` XDR, a key its decoded
@@ -618,7 +618,7 @@ authorization) are written from Perch's specification as Perch and OpenZeppelin
 implement it, at Perch `dff2a73` and `theahaco/stellar-contracts-OZ@33726766`,
 the revision Perch pins, and without reference to the lowering:
 
-- a rule applies to calls to its scope's contract, the account for a self-admin scope (OpenZeppelin's `CallContract` context rule type);
+- a rule applies to calls to its scope's contract, the account for a self-admin scope (OpenZeppelin's `CallContract` context rule type), and for an any-contract scope to calls to every contract but the document's excluded set (the account, its recovery controller, its zero-knowledge adapter and pool) and to every function but the guardian approvals (`submit_guardian`, `approve_change`, Perch's `GUARDIAN_APPROVAL_FNS`) and the token-admin functions (`mint`, `clawback`, `set_admin`, `set_authorized`, Perch's `TOKEN_ADMIN_FNS`), which `any_contract_excluded_functions` lists;
 - its functions are those it lists, or every function when it lists none (Perch's `FnIn` leaf, absent for a rule without a function list);
 - a capped rule allows only a `transfer` whose argument 2 is an `i128`: OpenZeppelin's spending-limit policy meters exactly those calls and refuses every other (`policies/spending_limit.rs` lines 242–245 and 297–301);
 - each predicate holds of the argument at its index as Perch's program leaves read it (`crates/perch-program/src/leaf.rs`): `IsSelf` and `AddressEq` an address equal to the account or to the one named, `U32Eq` the `u32` named, given as the `ScVal` XDR of it, `StringIn` a string of at most 256 bytes equal to one of the values, so a longer value never matches, and `StringPrefix` a string that starts with the prefix;
@@ -642,7 +642,8 @@ recovery rule when `d` configures recovery:
 
 | Document | Lowered rule |
 | --- | --- |
-| scope `Contract(a)`, `SelfAdmin` | contract `a`, the account |
+| scope `Contract(a)`, `SelfAdmin` | target `Contract(a)`, `Contract(account)` |
+| scope `AnyContract` | target `AnyExcept(excluded(d, account))`, and functions without `any_contract_excluded_functions()`: a function list loses them, the wildcard excludes them |
 | no function list, a function list | the wildcard `AnyExcept([])`, `Only` of the list |
 | a cap | functions `Only(["transfer"])` when the rule's functions cover `transfer` and `Only([])` otherwise; the condition `ArgI128AtMost(2, i128::MAX)`, which holds exactly when argument 2 is an `i128`; the cap `{limit, period, amount_arg: 2}` |
 | `IsSelf`, `AddressEq(a)` at `i` | `ArgEq(i, Address(account))`, `ArgEq(i, Address(a))` |
@@ -681,7 +682,7 @@ as a grant to an agent or an app. It has the admin document's form and no
 recovery configuration. `lower_scoped(d, account, excluded, generation)` lowers
 it like the admin document, with each rule carrying `generation`, and refuses
 it with `RecoveryConfigured` when it configures recovery and with
-`ExcludedScope` when any rule has a self-admin scope or a contract scope on the
+`ExcludedScope` when any rule has a self-admin or an any-contract scope or a contract scope on the
 account or on a contract of `excluded`. `excluded(admin, account)` is the
 excluded set the admin document gives: the account, its recovery controller,
 and its zero-knowledge factor's adapter and pool.
@@ -692,10 +693,13 @@ controller so that the account can act as a guardian
 (`validate.rs` lines 1016–1035; `docs/recovery/spec.md` D12). A grant needs
 the stricter rule: the account's `execute` calls any contract as the account,
 so a scoped rule on the account would be a universal grant, and the account
-authorizes `apply_doc` through any ordinary rule scoped to it.
+authorizes `apply_doc` through any ordinary rule scoped to it. An any-contract
+rule is admin-strength: it reaches every contract outside the excluded set, so
+it belongs to the admin document, and a grant that carried one would be a
+grant on contracts the owner never named.
 
 - **Compile soundness** (`Doc.lowerScoped_allows`, `Doc.lowerScoped_checkAuth`): a scoped document's lowering allows exactly what it allows, and through `check_auth` accepts exactly what it accepts in the generation it was issued under, with the same records.
-- **Exclusion** (`Doc.lowerScoped_contract`, `Doc.lowerScoped_allows_excluded`, `Doc.lowerScoped_attenuateAll_excluded`): every rule a scoped document lowers to applies to a contract that is neither the account nor in the excluded set, so no such rule set allows a call to one under any signers, and neither does any rule set a chain of attenuation steps derives from it.
+- **Exclusion** (`Doc.lowerScoped_anyContract`, `Doc.lowerScoped_contract`, `Doc.lowerScoped_allows_excluded`, `Doc.lowerScoped_attenuateAll_excluded`): a scoped document has no any-contract rule, and every rule it lowers to applies to one contract, which is neither the account nor in the excluded set, so no such rule set allows a call to one under any signers, and neither does any rule set a chain of attenuation steps derives from it.
 
 ### The generation
 

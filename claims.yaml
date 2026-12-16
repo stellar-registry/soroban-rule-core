@@ -211,15 +211,20 @@ claims:
 
   - id: chain.conds-read-their-call
     claim: >-
-      A chain rule allows a call exactly when the call's contract is the
-      rule's contract, its function is one of the rule's functions (one it
-      lists, or for a wildcard any function it does not exclude), every
-      condition of the rule holds on that call's own arguments, and at least
-      its threshold of its distinct signers are authenticated; the wildcard
-      matches every function of its contract.
+      A chain rule allows a call exactly when the call's contract is one of
+      the rule's target (its one contract, or for a target on every contract
+      but a list any contract not in it), its function is one of the rule's
+      functions (one it lists, or for a wildcard any function it does not
+      exclude), every condition of the rule holds on that call's own
+      arguments, and at least its threshold of its distinct signers are
+      authenticated; the wildcard matches every function of every contract of
+      its target.
     status: proven
     evidence:
       - theorem: RuleCore.Chain.Rule.allows_call_iff
+      - theorem: RuleCore.Chain.Rule.mem_of_allows
+      - theorem: RuleCore.Chain.Target.mem_contract
+      - theorem: RuleCore.Chain.Target.mem_anyExcept
       - theorem: RuleCore.Chain.Rule.allows_call_any
       - theorem: RuleCore.Chain.Functions.mem_any
       - theorem: RuleCore.Chain.Functions.mem_anyExcept
@@ -342,8 +347,8 @@ claims:
 
   - id: chain.no-creation
     claim: >-
-      No chain rule allows a contract creation, so no chain rule set does, and
-      a batch containing a creation is denied.
+      No chain rule allows a contract creation, whatever its target, so no
+      chain rule set does, and a batch containing a creation is denied.
     status: proven
     assumes: [rule.no-creation-vocabulary]
     evidence:
@@ -372,14 +377,16 @@ claims:
 
   - id: chain.bytes-exact
     claim: >-
-      Byte strings compare exactly (equal length and equal bytes): a rule
-      allows a call only to its own contract id, and never to a proper prefix
-      or a proper extension of it.
+      Byte strings compare exactly (equal length and equal bytes): a rule on
+      one contract allows a call only to that contract id, and never to a
+      proper prefix or a proper extension of it; a rule on every contract but
+      a list allows no call to a contract of the list.
     status: proven
     evidence:
       - theorem: RuleCore.Bytes.eq_iff
       - theorem: RuleCore.Bytes.append_ne_self
       - theorem: RuleCore.Chain.Rule.contract_eq_of_allows
+      - theorem: RuleCore.Chain.Rule.allows_excluded_false
       - theorem: RuleCore.Chain.Rule.allows_prefix_false
       - theorem: RuleCore.Chain.Rule.allows_extension_false
 
@@ -1003,8 +1010,10 @@ claims:
       For every valid document, account and generation, each rule a document
       rule lowers to allows exactly the contexts the document rule allows
       under every authenticated signer list, written from Perch's
-      specification (contract or self-admin scope, function list or every
-      function, transfer only with an i128 at argument 2 for a capped rule,
+      specification (contract or self-admin scope, or an any-contract scope
+      on every contract but the document's excluded set and every function
+      but the guardian approvals and token-admin functions; function list or
+      every function, transfer only with an i128 at argument 2 for a capped rule,
       each argument predicate as Perch's program leaves read it, all or
       at least m of the named signers); the rules a document's rules lower to
       allow exactly what the document allows; and the admin document's
@@ -1018,6 +1027,7 @@ claims:
       - theorem: RuleCore.Document.Doc.lower_allows
       - theorem: RuleCore.Document.Doc.lower_allows_of_recovery_none
       - theorem: RuleCore.Document.Rule.mem_lowerFunctions
+      - theorem: RuleCore.Document.Rule.mem_listedFunctions
       - theorem: RuleCore.Document.Rule.covers_iff
       - theorem: RuleCore.Document.amountCond_holds
       - theorem: RuleCore.Document.i128Max_toInt
@@ -1055,6 +1065,25 @@ claims:
       - theorem: RuleCore.Document.toOption_eq_some
       - theorem: RuleCore.Document.toOption_eq_of_iff
 
+  - id: document.any-contract
+    claim: >-
+      An any-contract rule lowers to every contract except the document's
+      excluded set (the account, its recovery controller, and its
+      zero-knowledge adapter and pool), whatever its functions, conditions
+      and signers: the rule it lowers to allows no call to the account or to
+      a contract of that set, and no call to a guardian approval
+      (submit_guardian, approve_change) or a token-admin function (mint,
+      clawback, set_admin, set_authorized) on any contract, whether the rule
+      lists it or not; like every rule, it allows no contract creation.
+    status: proven
+    evidence:
+      - theorem: RuleCore.Document.Doc.lowerRule_anyContract_target
+      - theorem: RuleCore.Document.Doc.lowerRule_anyContract_excluded
+      - theorem: RuleCore.Document.Doc.lowerRule_anyContract_account
+      - theorem: RuleCore.Document.Doc.lowerRule_anyContract_function
+      - theorem: RuleCore.Chain.Rule.allows_excluded_false
+      - theorem: RuleCore.Chain.Rule.allows_create
+
   - id: document.recovery-over-approximation
     claim: >-
       The recovery rule is the one lowered construct that over-approximates:
@@ -1085,14 +1114,16 @@ claims:
 
   - id: scoped.exclusion
     claim: >-
-      Every rule a scoped document lowers to applies to a contract that is
-      neither the account nor in the excluded set; no rule set it lowers to,
-      and no rule set any chain of attenuation steps derives from one, allows
-      a call to the account or to a contract of the excluded set, under any
-      signers; the excluded set the admin document gives holds the account,
-      its recovery controller and its zero-knowledge adapter and pool.
+      A scoped document with an any-contract rule is refused; every rule a
+      scoped document lowers to applies to one contract, which is neither the
+      account nor in the excluded set; no rule set it lowers to, and no rule
+      set any chain of attenuation steps derives from one, allows a call to
+      the account or to a contract of the excluded set, under any signers;
+      the excluded set the admin document gives holds the account, its
+      recovery controller and its zero-knowledge adapter and pool.
     status: proven
     evidence:
+      - theorem: RuleCore.Document.Doc.lowerScoped_anyContract
       - theorem: RuleCore.Document.Doc.lowerScoped_contract
       - theorem: RuleCore.Document.Doc.lowerScoped_allows_excluded
       - theorem: RuleCore.Document.Doc.lowerScoped_attenuateAll_excluded
@@ -1265,7 +1296,7 @@ claims:
       chain model's allows and allowsAll on the denotations, authenticated
       signers included; since ok excludes divergence and failure, they
       terminate and never panic. The same holds for rule_allows,
-      functions_match, conds_hold, cond_holds, val_eq, val_in, bytes_eq,
+      target_match, functions_match, conds_hold, cond_holds, val_eq, val_in, bytes_eq,
       bytes_in, bytes_starts_with, signers_met, signed_count, signer_eq,
       signer_in and signer_in_first.
     status: proven
@@ -1279,6 +1310,7 @@ claims:
       - theorem: RuleCore.Equiv.val_eq_eq
       - theorem: RuleCore.Equiv.val_in_eq
       - theorem: RuleCore.Equiv.any_val_eq_mem
+      - theorem: RuleCore.Equiv.target_match_eq
       - theorem: RuleCore.Equiv.functions_match_eq
       - theorem: RuleCore.Equiv.bytes_starts_with_eq
       - theorem: RuleCore.Equiv.bytes_eq_eq
@@ -1343,7 +1375,7 @@ claims:
       - theorem: RuleCore.Equiv.denote_filter_signerInList
 
   - id: equiv.copies
-    claim: Every translated copy (bytes, byte lists, values, value lists, functions, conditions, signers, rules) returns ok of its input.
+    claim: Every translated copy (bytes, byte lists, values, value lists, targets, functions, conditions, signers, rules) returns ok of its input.
     status: proven
     evidence:
       - theorem: RuleCore.Equiv.bytes_copy_eq
@@ -1351,6 +1383,7 @@ claims:
       - theorem: RuleCore.Equiv.bytes_list_copy_deref
       - theorem: RuleCore.Equiv.val_copy_eq
       - theorem: RuleCore.Equiv.vals_copy_deref
+      - theorem: RuleCore.Equiv.target_copy_eq
       - theorem: RuleCore.Equiv.functions_copy_eq
       - theorem: RuleCore.Equiv.cond_copy_eq
       - theorem: RuleCore.Equiv.conds_copy_deref
@@ -1368,6 +1401,7 @@ claims:
       - theorem: RuleCore.Equiv.denoteVal_injective
       - theorem: RuleCore.Equiv.denoteContext_injective
       - theorem: RuleCore.Equiv.denoteCond_injective
+      - theorem: RuleCore.Equiv.denoteTarget_injective
       - theorem: RuleCore.Equiv.denoteFunctions_injective
       - theorem: RuleCore.Equiv.denoteSigner_injective
       - theorem: RuleCore.Equiv.denoteSigners_injective
@@ -1559,7 +1593,8 @@ claims:
       ok of byte strings denoting the model's excluded set; so the lowering
       terminates and never panics. Each step is proven: the names transfer
       and apply_doc, the u32 XDR, signer resolution, the threshold, the
-      contract, the functions, the string filter, each predicate, the
+      target, the functions (an any-contract rule's without the excluded
+      functions), the string filter, each predicate, the
       conditions, the cap, the last ledger, one rule, the rules, the recovery
       rule and the excluded scopes. LowerRoom is exact for the rules: on a
       document configuring recovery with Usize.max rules, the translated
@@ -1585,8 +1620,10 @@ claims:
       - theorem: RuleCore.Equiv.principal_ids_eq
       - theorem: RuleCore.Equiv.denoteU32_eq_ofNat
       - theorem: RuleCore.Equiv.threshold_of_eq
-      - theorem: RuleCore.Equiv.contract_of_eq
+      - theorem: RuleCore.Equiv.target_of_eq
+      - theorem: RuleCore.Equiv.any_contract_excluded_functions_eq
       - theorem: RuleCore.Equiv.covers_transfer_eq
+      - theorem: RuleCore.Equiv.rule_functions_eq
       - theorem: RuleCore.Equiv.lower_functions_eq
       - theorem: RuleCore.Equiv.max_string_len_val
       - theorem: RuleCore.Equiv.strings_within_loop_eq
@@ -1602,7 +1639,7 @@ claims:
       - theorem: RuleCore.Equiv.lower_cap_eq
       - theorem: RuleCore.Equiv.last_ledger_eq
       - theorem: RuleCore.Equiv.lower_rule_eq
-      - theorem: RuleCore.Equiv.lower_rules_loop_eq
+      - theorem: RuleCore.Equiv.lower_each_loop_eq
       - theorem: RuleCore.Equiv.lower_rules_eq
       - theorem: RuleCore.Equiv.recovery_rule_eq
       - theorem: RuleCore.Equiv.scope_excluded_eq
@@ -1722,15 +1759,18 @@ claims:
   - id: extracted.bytes-exact
     claim: >-
       The translated bytes_eq returns true exactly on equal byte strings; a
-      translated rule allows a call only to its own contract and a function
-      its functions match (exactly one it lists, or for a wildcard any one it
-      does not exclude), and never to a proper prefix or extension of its
-      contract id.
+      translated rule allows a call only to a contract its target matches and
+      a function its functions match (exactly one it lists, or for a wildcard
+      any one it does not exclude); a rule on one contract never allows a
+      call to a proper prefix or extension of its id, and a rule on every
+      contract but a list none to a contract of the list.
     status: proven
     assumes: [trusted.rustc, trusted.charon, trusted.aeneas, trusted.aeneas-result-loop, trusted.aeneas-library-items, trusted.lean-kernel]
     evidence:
       - theorem: RuleCore.Extracted.bytes_eq_iff
       - theorem: RuleCore.Extracted.rule_allows_call
+      - theorem: RuleCore.Extracted.rule_allows_contract
+      - theorem: RuleCore.Extracted.rule_allows_excluded_false
       - theorem: RuleCore.Extracted.functions_match_only_iff
       - theorem: RuleCore.Extracted.functions_match_anyExcept_iff
       - theorem: RuleCore.Extracted.rule_allows_prefix_false
@@ -1922,6 +1962,23 @@ claims:
       - theorem: RuleCore.Extracted.derives_allows_excluded
       - theorem: RuleCore.Extracted.lower_scoped_generation
       - theorem: RuleCore.Extracted.lower_generation
+
+  - id: extracted.any-contract
+    claim: >-
+      On the translated functions: the rule the translated lower returns for
+      an any-contract document rule allows no call to a contract of the
+      excluded set the translated excluded gives (the account, its recovery
+      controller, its zero-knowledge adapter and pool), and no call to a
+      function the translated any_contract_excluded_functions lists, on any
+      contract; the translated lower_scoped accepts no document with an
+      any-contract rule.
+    status: proven
+    assumes: [trusted.rustc, trusted.charon, trusted.aeneas, trusted.aeneas-result-loop, trusted.aeneas-library-items, trusted.lean-kernel, trusted.denotations, rule.lower-room]
+    evidence:
+      - theorem: RuleCore.Extracted.lower_get
+      - theorem: RuleCore.Extracted.lower_anyContract_excluded
+      - theorem: RuleCore.Extracted.lower_anyContract_function
+      - theorem: RuleCore.Extracted.lower_scoped_anyContract
 
   - id: extracted.chain
     claim: >-
@@ -2311,9 +2368,13 @@ claims:
       on OpenZeppelin's smart account (a capped rule listing approve, a capped
       rule without functions, an extra signer, not-after-ledger at its
       boundary, an over-long string-in value, a constraint-free rule,
-      string-prefix on strings and symbols); lower_scoped stamps the
-      generation, refuses recovery, self-admin scopes, the account and every
-      contract of the excluded set, and excluded is the account and the
+      string-prefix on strings and symbols); an any-contract rule lowers to
+      every contract but the excluded set and every function but the guardian
+      approvals and token-admin functions, allows calls to other contracts
+      under its signers, and refuses the excluded set, those functions,
+      listed or not, and creations; lower_scoped stamps the generation,
+      refuses recovery, self-admin and any-contract scopes, the account and
+      every contract of the excluded set, and excluded is the account and the
       recovery configuration's contracts.
     status: tested
     evidence:
@@ -2347,6 +2408,18 @@ claims:
       - test: rule-eval/lowering::scoped_rules_allow_nothing_on_the_excluded_set
       - test: rule-eval/lowering::admin_rules_carry_no_generation_and_authorize_in_every_generation
       - test: rule-eval/lowering::self_admin_wildcard_matches_any_function
+      - test: rule-eval/lowering::the_any_contract_excluded_functions_are_the_guardian_approvals_and_token_admin_functions
+      - test: rule-eval/lowering::an_any_contract_rule_lowers_to_every_contract_but_the_excluded_set
+      - test: rule-eval/lowering::without_recovery_an_any_contract_rule_excludes_only_the_account
+      - test: rule-eval/lowering::an_any_contract_rule_allows_other_contracts_and_functions
+      - test: rule-eval/lowering::an_any_contract_rule_allows_nothing_on_the_excluded_set
+      - test: rule-eval/lowering::an_any_contract_rule_allows_no_guardian_approval_or_token_admin_function
+      - test: rule-eval/lowering::an_any_contract_rule_allows_no_creation
+      - test: rule-eval/lowering::an_any_contract_rule_needs_its_signers
+      - test: rule-eval/lowering::an_any_contract_rule_listing_functions_keeps_only_the_allowed_ones
+      - test: rule-eval/lowering::a_capped_any_contract_rule_authorizes_only_transfer
+      - test: rule-eval/lowering::existing_scopes_lower_as_before
+      - test: rule-eval/lowering::a_scoped_document_with_an_any_contract_rule_is_refused_whatever_set_it_is_given
 
   # Conformance vectors (conformance/).
 

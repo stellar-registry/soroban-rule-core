@@ -161,6 +161,13 @@ def encodeFunctions : Functions → Json
   | .only listed => tagged "only" (encodeBytesList listed)
   | .anyExcept removed => tagged "any_except" (encodeBytesList removed)
 
+/-- A rule's target: one contract as its hex string, as every rule was
+written before targets on every contract but a list, or that list under
+`any_except`. -/
+def encodeTarget : Target → Json
+  | .contract c => .str (hex c)
+  | .anyExcept excluded => .obj [("any_except", encodeBytesList excluded)]
+
 def encodeAuthRoot (r : AuthRoot) : Json :=
   .obj [("contract", .str (hex r.contract)), ("function", .str (hex r.function))]
 
@@ -171,7 +178,7 @@ def encodeRootField : Option AuthRoot → List (String × Json)
 
 def encodeRule (r : Rule) : Json :=
   .obj ([
-    ("contract", .str (hex r.contract)),
+    ("contract", encodeTarget r.target),
     ("functions", encodeFunctions r.functions),
     ("conds", .arr (r.conds.map encodeCond)),
     ("signers", encodeSigners r.signers),

@@ -329,6 +329,8 @@ unless one of its values has that constructor.
  "valid_until": 599, "generation": "3"}
 ```
 
+`contract` is the rule's one contract, or `{"any_except": [hex, ...]}`, every
+contract except those listed.
 `functions` is `{"only": [name, ...]}`, the functions listed, or
 `{"any_except": [name, ...]}`, every function except those listed; the
 wildcard, every function of the contract, is `{"any_except": []}`.
@@ -337,7 +339,8 @@ generation it was issued under, a decimal `u64` string; either is `null` when
 the rule has none. Neither affects the verdicts below: only the authorization
 traces read them.
 
-A rule allows a call when the call's contract equals `contract`, its function
+A rule allows a call when the call's contract equals `contract`, or for
+`any_except` is none of those listed, its function
 is one of the rule's `functions`, every condition in `conds` holds on its arguments,
 and at least `threshold` distinct signers of `signers` are in the vector's
 `authenticated` list. Each signer counts once: a signer listed twice in
@@ -454,6 +457,8 @@ why.
 | `wildcard-functions` | Wildcards with and without exclusions: unnamed and empty function names, exact comparison of excluded names, other contracts and creations. |
 | `allows-reads-no-time-or-generation` | Rules with a last ledger and a generation allow as they would without them. |
 | `arg-in`, `arg-str-prefix`, `arg-eq-string` | `arg_in` over values of several constructors and with no values; `arg_str_prefix` on strings, prefixes, extensions and symbols, bytes and other values with the same bytes, and the empty prefix; `arg_eq` on a string. |
+| `any-except-target`, `any-except-nothing-excluded` | Rules on every contract but a list: other contracts, the empty id, listed contracts, prefixes and extensions of a listed id, functions and conditions, an empty list, creations. |
+| `attenuate-any-except-target` | Each step on a rule on every contract but a list keeps its target. |
 | `attenuate-remove-functions-wildcard`, `attenuate-restrict-functions`, `attenuate-lower-valid-until` | `remove_functions` on a wildcard, `restrict_functions` on a wildcard and a list, and `lower_valid_until` adding, lowering, keeping and refusing to raise a last ledger. |
 
 `random-000.json` to `random-099.json` are the randomized cases.
@@ -774,7 +779,7 @@ ones. Every file is one JSON object; object fields appear in the order below.
 ```
 
 Ids, function names, string values, prefixes and addresses are hex. A
-`scope` is `{"contract": hex}` or `"self_admin"`; `principals` is
+`scope` is `{"contract": hex}`, `"self_admin"` or `"any_contract"`; `principals` is
 `{"all": [id, ...]}` or `{"threshold": {"ids": [id, ...], "m": 1}}`; a `pred` is
 `"is_self"`, `{"address_eq": hex}`, `{"string_in": [hex, ...]}`,
 `{"string_prefix": hex}` or `{"u32_eq": 7}`. `functions`, `args`,
@@ -808,7 +813,9 @@ accepts or refuses, and the records stay as they were.
 | `document-predicates`, `document-thresholds` | `is-self`, `address-eq` and `u32-eq`; `all` and `threshold` principals. |
 | `document-with-recovery` | A document configuring recovery: the recovery rule lowered last, one record per installed rule. |
 | `document-scoped-issued` | A scoped document in its generation and after it moves on. |
-| `document-scoped-self-admin`, `document-scoped-account`, `document-scoped-controller`, `document-scoped-adapter`, `document-scoped-pool`, `document-scoped-recovery` | Each refusal of the scoped lowering. |
+| `document-any-contract` | An any-contract rule: another contract allowed under its signer; the account, the controller, the adapter and the pool refused; each guardian approval and token-admin function refused on any contract; refused without its signer; the admin rule still reaches the account. |
+| `document-any-contract-listed` | An any-contract rule listing `play` and `mint`, with no recovery: only `play`, on every contract but the account. |
+| `document-scoped-self-admin`, `document-scoped-account`, `document-scoped-controller`, `document-scoped-adapter`, `document-scoped-pool`, `document-scoped-recovery`, `document-scoped-any-contract` | Each refusal of the scoped lowering. |
 
 `document-random-00.json` to `document-random-39.json` are the randomized
 traces.

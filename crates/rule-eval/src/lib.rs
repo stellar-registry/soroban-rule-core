@@ -1,6 +1,7 @@
 //! Rule-set evaluator for Soroban authorization contexts.
 //!
-//! A [`Rule`] names one contract, the [`Functions`] it matches there (a list,
+//! A [`Rule`] names its [`Target`], the contracts it matches (one contract, or
+//! every contract except a list), the [`Functions`] it matches there (a list,
 //! or every function except a list), a list of conditions on the arguments
 //! of the call it matches, a list of [`Signer`]s, a threshold and,
 //! optionally, a spending [`Cap`], a last ledger, a generation and an exact
@@ -11,7 +12,7 @@
 //! signers of the rule are authenticated. A rule set (a slice of rules) allows
 //! a context when some rule allows it, and allows a batch, every context of a
 //! Soroban authorization tree, when it allows each context. No rule allows a
-//! contract creation.
+//! contract creation, whatever its target.
 //!
 //! The readable Lean model this crate implements:
 //!
@@ -86,10 +87,14 @@
 //! Perch's lowering reads, as plain data with identifiers as bytes) into the
 //! rules Perch installs for it on OpenZeppelin's smart account: one per
 //! document rule, then the recovery rule when the document configures
-//! recovery. [`lower_scoped`] turns a scoped document, a grant the owner
+//! recovery. A document rule with an any-contract scope lowers to a rule whose
+//! target is every contract except the document's excluded set ([`excluded`])
+//! and whose functions leave out [`any_contract_excluded_functions`].
+//! [`lower_scoped`] turns a scoped document, a grant the owner
 //! issues under the admin document, into rules carrying the generation they
 //! were issued under, and refuses one that names the account or a contract of
-//! the excluded set [`excluded`] takes from the admin document.
+//! the excluded set [`excluded`] takes from the admin document, or that has
+//! an any-contract scope.
 //!
 //! Identifiers and byte payloads compare exactly (same length, same bytes).
 //! Values of different [`Val`] constructors are never equal, and signers of
@@ -159,10 +164,12 @@ pub use context::Context;
 pub use document::{
     ArgConstraint, Doc, DocCap, DocRule, Pred, Principals, Recovery, Scope, SignerDecl, ZkFactor,
 };
-pub use lowering::{AMOUNT_ARG, MAX_STRING_LEN, lower, recovery_rule, u32_xdr};
+pub use lowering::{
+    AMOUNT_ARG, MAX_STRING_LEN, any_contract_excluded_functions, lower, recovery_rule, u32_xdr,
+};
 pub use rule::{
-    AuthRoot, Cap, Cond, Functions, Rule, auth_root_matches, auth_root_narrows, cap_valid,
-    cond_holds, functions_match, rule_allows, rule_allows_in,
+    AuthRoot, Cap, Cond, Functions, Rule, Target, auth_root_matches, auth_root_narrows, cap_valid,
+    cond_holds, functions_match, rule_allows, rule_allows_in, target_match,
 };
 pub use rule_set::{allows, allows_all, allows_batch};
 pub use scoped::{ScopeError, excluded, lower_scoped};

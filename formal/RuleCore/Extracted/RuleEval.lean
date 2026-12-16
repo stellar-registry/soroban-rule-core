@@ -21,7 +21,7 @@ set_option maxRecDepth 2048
 namespace rule_eval
 
 /-- [rule_eval::attenuate::AttenuationError]
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 25:0-43:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 23:0-41:1
     Visibility: public -/
 @[discriminant isize]
 inductive attenuate.AttenuationError where
@@ -130,7 +130,7 @@ def signer.signers_copy
   signer.signers_copy_loop list (alloc.vec.Vec.new signer.Signer) 0#usize
 
 /-- [rule_eval::rule::Cap]
-    Source: 'crates/rule-eval/src/rule.rs', lines 40:0-46:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 48:0-54:1
     Visibility: public -/
 structure rule.Cap where
   limit : Std.I128
@@ -138,12 +138,12 @@ structure rule.Cap where
   amount_arg : Std.U32
 
 /-- [rule_eval::rule::cap_copy]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 251:0-257:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 278:0-284:1 -/
 def rule.cap_copy (limits : rule.Cap) : Result rule.Cap := do
   ok limits
 
 /-- [rule_eval::rule::cap_option_copy]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 260:0-265:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 287:0-292:1 -/
 def rule.cap_option_copy
   (limits : Option rule.Cap) : Result (Option rule.Cap) := do
   match limits with
@@ -229,7 +229,7 @@ def val.vals_copy (list : Slice val.Val) : Result (alloc.vec.Vec val.Val) := do
   val.vals_copy_loop list (alloc.vec.Vec.new val.Val) 0#usize
 
 /-- [rule_eval::rule::Cond]
-    Source: 'crates/rule-eval/src/rule.rs', lines 23:0-35:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 31:0-43:1
     Visibility: public -/
 @[discriminant isize]
 inductive rule.Cond where
@@ -239,7 +239,7 @@ inductive rule.Cond where
 | ArgStrPrefix : Std.U32 → alloc.vec.Vec Std.U8 → rule.Cond
 
 /-- [rule_eval::rule::cond_copy]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 222:0-229:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 241:0-248:1 -/
 def rule.cond_copy (cond : rule.Cond) : Result rule.Cond := do
   match cond with
   | rule.Cond.ArgEq index v =>
@@ -256,7 +256,7 @@ def rule.cond_copy (cond : rule.Cond) : Result rule.Cond := do
     ok (rule.Cond.ArgStrPrefix index v)
 
 /-- [rule_eval::rule::conds_copy]: loop body 0:
-    Source: 'crates/rule-eval/src/rule.rs', lines 243:4-246:5 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 270:4-273:5 -/
 @[rust_loop_body]
 def rule.conds_copy_loop.body
   (conds : Slice rule.Cond) (out : alloc.vec.Vec rule.Cond) (i : Std.Usize) :
@@ -274,7 +274,7 @@ def rule.conds_copy_loop.body
   else ok (done out)
 
 /-- [rule_eval::rule::conds_copy]: loop 0:
-    Source: 'crates/rule-eval/src/rule.rs', lines 243:4-246:5 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 270:4-273:5 -/
 @[rust_loop]
 def rule.conds_copy_loop
   (conds : Slice rule.Cond) (out : alloc.vec.Vec rule.Cond) (i : Std.Usize) :
@@ -285,14 +285,14 @@ def rule.conds_copy_loop
     (out, i)
 
 /-- [rule_eval::rule::conds_copy]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 240:0-248:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 267:0-275:1 -/
 @[reducible]
 def rule.conds_copy
   (conds : Slice rule.Cond) : Result (alloc.vec.Vec rule.Cond) := do
   rule.conds_copy_loop conds (alloc.vec.Vec.new rule.Cond) 0#usize
 
 /-- [rule_eval::rule::Functions]
-    Source: 'crates/rule-eval/src/rule.rs', lines 11:0-18:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 19:0-26:1
     Visibility: public -/
 @[discriminant isize]
 inductive rule.Functions where
@@ -342,7 +342,7 @@ def bytes.bytes_list_copy
     0#usize
 
 /-- [rule_eval::rule::functions_copy]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 232:0-237:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 259:0-264:1 -/
 def rule.functions_copy
   (functions : rule.Functions) : Result rule.Functions := do
   match functions with
@@ -355,15 +355,36 @@ def rule.functions_copy
     let v ← bytes.bytes_list_copy s
     ok (rule.Functions.Only v)
 
+/-- [rule_eval::rule::Target]
+    Source: 'crates/rule-eval/src/rule.rs', lines 11:0-16:1
+    Visibility: public -/
+@[discriminant isize]
+inductive rule.Target where
+| Contract : alloc.vec.Vec Std.U8 → rule.Target
+| AnyExcept : alloc.vec.Vec (alloc.vec.Vec Std.U8) → rule.Target
+
+/-- [rule_eval::rule::target_copy]:
+    Source: 'crates/rule-eval/src/rule.rs', lines 251:0-256:1 -/
+def rule.target_copy (target : rule.Target) : Result rule.Target := do
+  match target with
+  | rule.Target.Contract c =>
+    let s := alloc.vec.Vec.deref c
+    let v ← bytes.bytes_copy s
+    ok (rule.Target.Contract v)
+  | rule.Target.AnyExcept excluded =>
+    let s := alloc.vec.Vec.deref excluded
+    let v ← bytes.bytes_list_copy s
+    ok (rule.Target.AnyExcept v)
+
 /-- [rule_eval::rule::AuthRoot]
-    Source: 'crates/rule-eval/src/rule.rs', lines 50:0-53:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 58:0-61:1
     Visibility: public -/
 structure rule.AuthRoot where
   contract : alloc.vec.Vec Std.U8
   function : alloc.vec.Vec Std.U8
 
 /-- [rule_eval::rule::auth_root_copy]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 211:0-219:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 230:0-238:1 -/
 def rule.auth_root_copy
   (requirement : Option rule.AuthRoot) : Result (Option rule.AuthRoot) := do
   match requirement with
@@ -376,10 +397,10 @@ def rule.auth_root_copy
     ok (some { contract := v, function := v1 })
 
 /-- [rule_eval::rule::Rule]
-    Source: 'crates/rule-eval/src/rule.rs', lines 60:0-84:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 69:0-93:1
     Visibility: public -/
 structure rule.Rule where
-  contract : alloc.vec.Vec Std.U8
+  target : rule.Target
   functions : rule.Functions
   conds : alloc.vec.Vec rule.Cond
   signers : alloc.vec.Vec signer.Signer
@@ -390,31 +411,30 @@ structure rule.Rule where
   auth_root : Option rule.AuthRoot
 
 /-- [rule_eval::rule::rule_copy]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 268:0-280:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 295:0-307:1 -/
 def rule.rule_copy (r : rule.Rule) : Result rule.Rule := do
-  let s := alloc.vec.Vec.deref r.contract
-  let v ← bytes.bytes_copy s
+  let t ← rule.target_copy r.target
   let f ← rule.functions_copy r.functions
-  let s1 := alloc.vec.Vec.deref r.conds
-  let v1 ← rule.conds_copy s1
-  let s2 := alloc.vec.Vec.deref r.signers
-  let v2 ← signer.signers_copy s2
+  let s := alloc.vec.Vec.deref r.conds
+  let v ← rule.conds_copy s
+  let s1 := alloc.vec.Vec.deref r.signers
+  let v1 ← signer.signers_copy s1
   let o ← rule.cap_option_copy r.cap
   let o1 ← rule.auth_root_copy r.auth_root
   ok
     {
       r
         with
-        contract := v,
+        target := t,
         functions := f,
-        conds := v1,
-        signers := v2,
+        conds := v,
+        signers := v1,
         cap := o,
         auth_root := o1
     }
 
 /-- [rule_eval::attenuate::drop_rule]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 57:4-62:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 55:4-60:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.drop_rule_loop.body
@@ -439,7 +459,7 @@ def attenuate.drop_rule_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::drop_rule]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 57:4-62:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 55:4-60:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.drop_rule_loop
@@ -452,7 +472,7 @@ def attenuate.drop_rule_loop
     (out, i)
 
 /-- [rule_eval::attenuate::drop_rule]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 50:0-64:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 48:0-62:1
     Visibility: public -/
 def attenuate.drop_rule
   (rules : Slice rule.Rule) (index : Std.U32) :
@@ -470,7 +490,7 @@ def attenuate.drop_rule
     ok (core.result.Result.Ok out)
 
 /-- [rule_eval::attenuate::add_cond]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 78:4-85:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 76:4-83:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.add_cond_loop.body
@@ -498,7 +518,7 @@ def attenuate.add_cond_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::add_cond]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 78:4-85:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 76:4-83:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.add_cond_loop
@@ -511,7 +531,7 @@ def attenuate.add_cond_loop
     (out, i)
 
 /-- [rule_eval::attenuate::add_cond]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 71:0-87:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 69:0-85:1
     Visibility: public -/
 def attenuate.add_cond
   (rules : Slice rule.Rule) (index : Std.U32) (cond : rule.Cond) :
@@ -700,7 +720,7 @@ def bytes.bytes_list_without
     Std.U8)) 0#usize
 
 /-- [rule_eval::attenuate::functions_without]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 119:0-126:1 -/
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 117:0-124:1 -/
 def attenuate.functions_without
   (current : rule.Functions) (functions : Slice (alloc.vec.Vec Std.U8)) :
   Result rule.Functions
@@ -717,34 +737,33 @@ def attenuate.functions_without
     ok (rule.Functions.Only v)
 
 /-- [rule_eval::attenuate::rule_without_functions]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 129:0-141:1 -/
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 127:0-139:1 -/
 def attenuate.rule_without_functions
   (r : rule.Rule) (functions : Slice (alloc.vec.Vec Std.U8)) :
   Result rule.Rule
   := do
-  let s := alloc.vec.Vec.deref r.contract
-  let v ← bytes.bytes_copy s
+  let t ← rule.target_copy r.target
   let f ← attenuate.functions_without r.functions functions
-  let s1 := alloc.vec.Vec.deref r.conds
-  let v1 ← rule.conds_copy s1
-  let s2 := alloc.vec.Vec.deref r.signers
-  let v2 ← signer.signers_copy s2
+  let s := alloc.vec.Vec.deref r.conds
+  let v ← rule.conds_copy s
+  let s1 := alloc.vec.Vec.deref r.signers
+  let v1 ← signer.signers_copy s1
   let o ← rule.cap_option_copy r.cap
   let o1 ← rule.auth_root_copy r.auth_root
   ok
     {
       r
         with
-        contract := v,
+        target := t,
         functions := f,
-        conds := v1,
-        signers := v2,
+        conds := v,
+        signers := v1,
         cap := o,
         auth_root := o1
     }
 
 /-- [rule_eval::attenuate::remove_functions]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 107:4-114:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 105:4-112:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.remove_functions_loop.body
@@ -773,7 +792,7 @@ def attenuate.remove_functions_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::remove_functions]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 107:4-114:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 105:4-112:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.remove_functions_loop
@@ -787,7 +806,7 @@ def attenuate.remove_functions_loop
     (out, i)
 
 /-- [rule_eval::attenuate::remove_functions]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 96:0-116:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 94:0-114:1
     Visibility: public -/
 def attenuate.remove_functions
   (rules : Slice rule.Rule) (index : Std.U32)
@@ -855,7 +874,7 @@ def bytes.bytes_list_within
     Std.U8)) 0#usize
 
 /-- [rule_eval::attenuate::functions_within]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 173:0-178:1 -/
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 171:0-176:1 -/
 def attenuate.functions_within
   (current : rule.Functions) (functions : Slice (alloc.vec.Vec Std.U8)) :
   Result rule.Functions
@@ -871,34 +890,33 @@ def attenuate.functions_within
     ok (rule.Functions.Only v)
 
 /-- [rule_eval::attenuate::rule_within_functions]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 181:0-193:1 -/
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 179:0-191:1 -/
 def attenuate.rule_within_functions
   (r : rule.Rule) (functions : Slice (alloc.vec.Vec Std.U8)) :
   Result rule.Rule
   := do
-  let s := alloc.vec.Vec.deref r.contract
-  let v ← bytes.bytes_copy s
+  let t ← rule.target_copy r.target
   let f ← attenuate.functions_within r.functions functions
-  let s1 := alloc.vec.Vec.deref r.conds
-  let v1 ← rule.conds_copy s1
-  let s2 := alloc.vec.Vec.deref r.signers
-  let v2 ← signer.signers_copy s2
+  let s := alloc.vec.Vec.deref r.conds
+  let v ← rule.conds_copy s
+  let s1 := alloc.vec.Vec.deref r.signers
+  let v1 ← signer.signers_copy s1
   let o ← rule.cap_option_copy r.cap
   let o1 ← rule.auth_root_copy r.auth_root
   ok
     {
       r
         with
-        contract := v,
+        target := t,
         functions := f,
-        conds := v1,
-        signers := v2,
+        conds := v,
+        signers := v1,
         cap := o,
         auth_root := o1
     }
 
 /-- [rule_eval::attenuate::restrict_functions]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 161:4-168:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 159:4-166:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.restrict_functions_loop.body
@@ -927,7 +945,7 @@ def attenuate.restrict_functions_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::restrict_functions]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 161:4-168:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 159:4-166:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.restrict_functions_loop
@@ -941,7 +959,7 @@ def attenuate.restrict_functions_loop
     (out, i)
 
 /-- [rule_eval::attenuate::restrict_functions]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 150:0-170:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 148:0-168:1
     Visibility: public -/
 def attenuate.restrict_functions
   (rules : Slice rule.Rule) (index : Std.U32)
@@ -1072,32 +1090,31 @@ def signer.signers_without
     0#usize
 
 /-- [rule_eval::attenuate::rule_without_signers]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 224:0-236:1 -/
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 222:0-234:1 -/
 def attenuate.rule_without_signers
   (r : rule.Rule) (signers : Slice signer.Signer) : Result rule.Rule := do
-  let s := alloc.vec.Vec.deref r.contract
-  let v ← bytes.bytes_copy s
+  let t ← rule.target_copy r.target
   let f ← rule.functions_copy r.functions
-  let s1 := alloc.vec.Vec.deref r.conds
-  let v1 ← rule.conds_copy s1
-  let s2 := alloc.vec.Vec.deref r.signers
-  let v2 ← signer.signers_without s2 signers
+  let s := alloc.vec.Vec.deref r.conds
+  let v ← rule.conds_copy s
+  let s1 := alloc.vec.Vec.deref r.signers
+  let v1 ← signer.signers_without s1 signers
   let o ← rule.cap_option_copy r.cap
   let o1 ← rule.auth_root_copy r.auth_root
   ok
     {
       r
         with
-        contract := v,
+        target := t,
         functions := f,
-        conds := v1,
-        signers := v2,
+        conds := v,
+        signers := v1,
         cap := o,
         auth_root := o1
     }
 
 /-- [rule_eval::attenuate::remove_signers]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 212:4-219:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 210:4-217:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.remove_signers_loop.body
@@ -1126,7 +1143,7 @@ def attenuate.remove_signers_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::remove_signers]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 212:4-219:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 210:4-217:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.remove_signers_loop
@@ -1140,7 +1157,7 @@ def attenuate.remove_signers_loop
     (out, i)
 
 /-- [rule_eval::attenuate::remove_signers]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 201:0-221:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 199:0-219:1
     Visibility: public -/
 def attenuate.remove_signers
   (rules : Slice rule.Rule) (index : Std.U32) (signers : Slice signer.Signer) :
@@ -1158,7 +1175,7 @@ def attenuate.remove_signers
     ok (core.result.Result.Ok out)
 
 /-- [rule_eval::attenuate::raise_threshold]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 261:4-268:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 259:4-266:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.raise_threshold_loop.body
@@ -1181,7 +1198,7 @@ def attenuate.raise_threshold_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::raise_threshold]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 261:4-268:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 259:4-266:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.raise_threshold_loop
@@ -1195,7 +1212,7 @@ def attenuate.raise_threshold_loop
     (out, i)
 
 /-- [rule_eval::attenuate::raise_threshold]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 245:0-270:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 243:0-268:1
     Visibility: public -/
 def attenuate.raise_threshold
   (rules : Slice rule.Rule) (index : Std.U32) (threshold : Std.U32) :
@@ -1219,7 +1236,7 @@ def attenuate.raise_threshold
       ok (core.result.Result.Ok out)
 
 /-- [rule_eval::rule::cap_valid]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 90:0-92:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 99:0-101:1
     Visibility: public -/
 def rule.cap_valid (limits : rule.Cap) : Result Bool := do
   if limits.limit > 0#i128
@@ -1227,7 +1244,7 @@ def rule.cap_valid (limits : rule.Cap) : Result Bool := do
   else ok false
 
 /-- [rule_eval::attenuate::add_cap]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 292:4-299:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 290:4-297:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.add_cap_loop.body
@@ -1253,7 +1270,7 @@ def attenuate.add_cap_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::add_cap]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 292:4-299:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 290:4-297:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.add_cap_loop
@@ -1266,7 +1283,7 @@ def attenuate.add_cap_loop
     (out, i)
 
 /-- [rule_eval::attenuate::add_cap]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 280:0-301:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 278:0-299:1
     Visibility: public -/
 def attenuate.add_cap
   (rules : Slice rule.Rule) (index : Std.U32) (new_cap : rule.Cap) :
@@ -1294,7 +1311,7 @@ def attenuate.add_cap
       ok (core.result.Result.Err attenuate.AttenuationError.CapPresent)
 
 /-- [rule_eval::attenuate::lower_cap_limit]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 333:4-342:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 331:4-340:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.lower_cap_limit_loop.body
@@ -1324,7 +1341,7 @@ def attenuate.lower_cap_limit_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::lower_cap_limit]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 333:4-342:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 331:4-340:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.lower_cap_limit_loop
@@ -1338,7 +1355,7 @@ def attenuate.lower_cap_limit_loop
     (out, i)
 
 /-- [rule_eval::attenuate::lower_cap_limit]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 311:0-344:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 309:0-342:1
     Visibility: public -/
 def attenuate.lower_cap_limit
   (rules : Slice rule.Rule) (index : Std.U32) (limit : Std.I128) :
@@ -1367,7 +1384,7 @@ def attenuate.lower_cap_limit
           ok (core.result.Result.Ok out)
 
 /-- [rule_eval::attenuate::lengthen_cap_period]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 373:4-382:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 371:4-380:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.lengthen_cap_period_loop.body
@@ -1397,7 +1414,7 @@ def attenuate.lengthen_cap_period_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::lengthen_cap_period]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 373:4-382:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 371:4-380:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.lengthen_cap_period_loop
@@ -1411,7 +1428,7 @@ def attenuate.lengthen_cap_period_loop
     (out, i)
 
 /-- [rule_eval::attenuate::lengthen_cap_period]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 354:0-384:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 352:0-382:1
     Visibility: public -/
 def attenuate.lengthen_cap_period
   (rules : Slice rule.Rule) (index : Std.U32) (period : Std.U32) :
@@ -1438,7 +1455,7 @@ def attenuate.lengthen_cap_period
         ok (core.result.Result.Ok out)
 
 /-- [rule_eval::attenuate::extends_validity]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 388:0-393:1 -/
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 386:0-391:1 -/
 def attenuate.extends_validity
   (r : rule.Rule) (valid_until : Std.U32) : Result Bool := do
   match r.valid_until with
@@ -1446,7 +1463,7 @@ def attenuate.extends_validity
   | some current => ok (valid_until > current)
 
 /-- [rule_eval::attenuate::lower_valid_until]: loop body 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 419:4-426:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 417:4-424:5
     Visibility: public -/
 @[rust_loop_body]
 def attenuate.lower_valid_until_loop.body
@@ -1470,7 +1487,7 @@ def attenuate.lower_valid_until_loop.body
   else ok (done out)
 
 /-- [rule_eval::attenuate::lower_valid_until]: loop 0:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 419:4-426:5
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 417:4-424:5
     Visibility: public -/
 @[rust_loop]
 def attenuate.lower_valid_until_loop
@@ -1484,7 +1501,7 @@ def attenuate.lower_valid_until_loop
     (out, i)
 
 /-- [rule_eval::attenuate::lower_valid_until]:
-    Source: 'crates/rule-eval/src/attenuate.rs', lines 403:0-428:1
+    Source: 'crates/rule-eval/src/attenuate.rs', lines 401:0-426:1
     Visibility: public -/
 def attenuate.lower_valid_until
   (rules : Slice rule.Rule) (index : Std.U32) (valid_until : Std.U32) :
@@ -1585,7 +1602,7 @@ def authorize.stale (r : rule.Rule) (generation : Std.U64) : Result Bool := do
   | some issued => ok (issued != generation)
 
 /-- [rule_eval::rule::auth_root_matches]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 167:0-177:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 186:0-196:1
     Visibility: public -/
 def rule.auth_root_matches
   (requirement : Option rule.AuthRoot) (root : Option context.Context) :
@@ -1894,7 +1911,7 @@ def bytes.bytes_starts_with
   bytes.bytes_starts_with_loop s «prefix» 0#usize
 
 /-- [rule_eval::rule::cond_holds]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 96:0-115:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 105:0-124:1
     Visibility: public -/
 def rule.cond_holds
   (cond : rule.Cond) (args : Slice val.Val) : Result Bool := do
@@ -1955,7 +1972,7 @@ def rule.cond_holds
       | val.Val.Other _ => ok false
 
 /-- [rule_eval::rule::conds_hold]: loop body 0:
-    Source: 'crates/rule-eval/src/rule.rs', lines 129:4-136:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 147:4-154:1 -/
 @[rust_loop_body]
 def rule.conds_hold_loop.body
   (conds : Slice rule.Cond) (args : Slice val.Val) (i : Std.Usize) :
@@ -1973,7 +1990,7 @@ def rule.conds_hold_loop.body
   else ok (done true)
 
 /-- [rule_eval::rule::conds_hold]: loop 0:
-    Source: 'crates/rule-eval/src/rule.rs', lines 129:4-136:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 147:4-154:1 -/
 @[rust_loop]
 def rule.conds_hold_loop
   (conds : Slice rule.Cond) (args : Slice val.Val) (i : Std.Usize) :
@@ -1984,14 +2001,14 @@ def rule.conds_hold_loop
     i
 
 /-- [rule_eval::rule::conds_hold]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 127:0-136:1 -/
+    Source: 'crates/rule-eval/src/rule.rs', lines 145:0-154:1 -/
 @[reducible]
 def rule.conds_hold
   (conds : Slice rule.Cond) (args : Slice val.Val) : Result Bool := do
   rule.conds_hold_loop conds args 0#usize
 
 /-- [rule_eval::rule::functions_match]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 119:0-124:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 137:0-142:1
     Visibility: public -/
 def rule.functions_match
   (functions : rule.Functions) (function : Slice Std.U8) : Result Bool := do
@@ -2004,8 +2021,22 @@ def rule.functions_match
     let s := alloc.vec.Vec.deref listed
     bytes.bytes_in function s
 
+/-- [rule_eval::rule::target_match]:
+    Source: 'crates/rule-eval/src/rule.rs', lines 128:0-133:1
+    Visibility: public -/
+def rule.target_match
+  (target : rule.Target) (contract : Slice Std.U8) : Result Bool := do
+  match target with
+  | rule.Target.Contract c =>
+    let s := alloc.vec.Vec.deref c
+    bytes.bytes_eq contract s
+  | rule.Target.AnyExcept excluded =>
+    let s := alloc.vec.Vec.deref excluded
+    let b ← bytes.bytes_in contract s
+    ok (¬ b)
+
 /-- [rule_eval::rule::rule_allows]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 147:0-161:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 166:0-180:1
     Visibility: public -/
 def rule.rule_allows
   (r : rule.Rule) (ctx : context.Context) (authenticated : Slice signer.Signer)
@@ -2015,28 +2046,27 @@ def rule.rule_allows
   match ctx with
   | context.Context.Call contract function args =>
     let s := alloc.vec.Vec.deref contract
-    let s1 := alloc.vec.Vec.deref r.contract
-    let b ← bytes.bytes_eq s s1
+    let b ← rule.target_match r.target s
     if b
     then
-      let s2 := alloc.vec.Vec.deref function
-      let b1 ← rule.functions_match r.functions s2
+      let s1 := alloc.vec.Vec.deref function
+      let b1 ← rule.functions_match r.functions s1
       if b1
       then
-        let s3 := alloc.vec.Vec.deref r.conds
-        let s4 := alloc.vec.Vec.deref args
-        let b2 ← rule.conds_hold s3 s4
+        let s2 := alloc.vec.Vec.deref r.conds
+        let s3 := alloc.vec.Vec.deref args
+        let b2 ← rule.conds_hold s2 s3
         if b2
         then
-          let s5 := alloc.vec.Vec.deref r.signers
-          signer.signers_met s5 r.threshold authenticated
+          let s4 := alloc.vec.Vec.deref r.signers
+          signer.signers_met s4 r.threshold authenticated
         else ok false
       else ok false
     else ok false
   | context.Context.Create _ => ok false
 
 /-- [rule_eval::rule::rule_allows_in]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 201:0-208:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 220:0-227:1
     Visibility: public -/
 def rule.rule_allows_in
   (r : rule.Rule) (root : Option context.Context) (ctx : context.Context)
@@ -2957,15 +2987,16 @@ def cap.empty_record : Result cap.SpendRecord := do
   ok { history := (alloc.vec.Vec.new cap.SpendEntry), total := 0#i128 }
 
 /-- [rule_eval::document::Scope]
-    Source: 'crates/rule-eval/src/document.rs', lines 20:0-25:1
+    Source: 'crates/rule-eval/src/document.rs', lines 20:0-30:1
     Visibility: public -/
 @[discriminant isize]
 inductive document.Scope where
 | Contract : alloc.vec.Vec Std.U8 → document.Scope
 | SelfAdmin : document.Scope
+| AnyContract : document.Scope
 
 /-- [rule_eval::document::Principals]
-    Source: 'crates/rule-eval/src/document.rs', lines 28:0-33:1
+    Source: 'crates/rule-eval/src/document.rs', lines 33:0-38:1
     Visibility: public -/
 @[discriminant isize]
 inductive document.Principals where
@@ -2976,7 +3007,7 @@ inductive document.Principals where
   document.Principals
 
 /-- [rule_eval::document::Pred]
-    Source: 'crates/rule-eval/src/document.rs', lines 36:0-47:1
+    Source: 'crates/rule-eval/src/document.rs', lines 41:0-52:1
     Visibility: public -/
 @[discriminant isize]
 inductive document.Pred where
@@ -2987,21 +3018,21 @@ inductive document.Pred where
 | U32Eq : Std.U32 → document.Pred
 
 /-- [rule_eval::document::ArgConstraint]
-    Source: 'crates/rule-eval/src/document.rs', lines 50:0-53:1
+    Source: 'crates/rule-eval/src/document.rs', lines 55:0-58:1
     Visibility: public -/
 structure document.ArgConstraint where
   index : Std.U32
   pred : document.Pred
 
 /-- [rule_eval::document::DocCap]
-    Source: 'crates/rule-eval/src/document.rs', lines 57:0-60:1
+    Source: 'crates/rule-eval/src/document.rs', lines 62:0-65:1
     Visibility: public -/
 structure document.DocCap where
   limit : Std.I128
   period_ledgers : Std.U32
 
 /-- [rule_eval::document::DocRule]
-    Source: 'crates/rule-eval/src/document.rs', lines 63:0-77:1
+    Source: 'crates/rule-eval/src/document.rs', lines 68:0-82:1
     Visibility: public -/
 structure document.DocRule where
   scope : document.Scope
@@ -3013,28 +3044,28 @@ structure document.DocRule where
   auth_root : Option rule.AuthRoot
 
 /-- [rule_eval::document::SignerDecl]
-    Source: 'crates/rule-eval/src/document.rs', lines 80:0-83:1
+    Source: 'crates/rule-eval/src/document.rs', lines 85:0-88:1
     Visibility: public -/
 structure document.SignerDecl where
   id : alloc.vec.Vec Std.U8
   signer : signer.Signer
 
 /-- [rule_eval::document::ZkFactor]
-    Source: 'crates/rule-eval/src/document.rs', lines 86:0-89:1
+    Source: 'crates/rule-eval/src/document.rs', lines 91:0-94:1
     Visibility: public -/
 structure document.ZkFactor where
   adapter : alloc.vec.Vec Std.U8
   pool : alloc.vec.Vec Std.U8
 
 /-- [rule_eval::document::Recovery]
-    Source: 'crates/rule-eval/src/document.rs', lines 93:0-96:1
+    Source: 'crates/rule-eval/src/document.rs', lines 98:0-101:1
     Visibility: public -/
 structure document.Recovery where
   controller : alloc.vec.Vec Std.U8
   zk : Option document.ZkFactor
 
 /-- [rule_eval::document::Doc]
-    Source: 'crates/rule-eval/src/document.rs', lines 100:0-104:1
+    Source: 'crates/rule-eval/src/document.rs', lines 105:0-109:1
     Visibility: public -/
 structure document.Doc where
   signers : alloc.vec.Vec document.SignerDecl
@@ -3042,23 +3073,23 @@ structure document.Doc where
   recovery : Option document.Recovery
 
 /-- [rule_eval::_]
-    Source: 'crates/rule-eval/src/lib.rs', lines 172:0-172:41 -/
+    Source: 'crates/rule-eval/src/lib.rs', lines 179:0-179:41 -/
 @[global_simps, irreducible]
 def «_» : Result Unit := massert (core.num.Usize.BITS >= 32#u32)
 
 /-- [rule_eval::lowering::MAX_STRING_LEN]
-    Source: 'crates/rule-eval/src/lowering.rs', lines 38:0-38:38
+    Source: 'crates/rule-eval/src/lowering.rs', lines 43:0-43:38
     Visibility: public -/
 @[global_simps, irreducible]
 def lowering.MAX_STRING_LEN : Std.Usize := 256#usize
 
 /-- [rule_eval::lowering::AMOUNT_ARG]
-    Source: 'crates/rule-eval/src/lowering.rs', lines 42:0-42:30
+    Source: 'crates/rule-eval/src/lowering.rs', lines 47:0-47:30
     Visibility: public -/
 @[global_simps, irreducible] def lowering.AMOUNT_ARG : Std.U32 := 2#u32
 
 /-- [rule_eval::lowering::transfer]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 45:0-47:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 50:0-52:1 -/
 def lowering.transfer : Result (alloc.vec.Vec Std.U8) := do
   let s ←
     lift (Array.to_slice
@@ -3068,7 +3099,7 @@ def lowering.transfer : Result (alloc.vec.Vec Std.U8) := do
   bytes.bytes_copy s
 
 /-- [rule_eval::lowering::apply_doc]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 50:0-52:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 55:0-57:1 -/
 def lowering.apply_doc : Result (alloc.vec.Vec Std.U8) := do
   let s ←
     lift (Array.to_slice
@@ -3077,8 +3108,57 @@ def lowering.apply_doc : Result (alloc.vec.Vec Std.U8) := do
         ]))
   bytes.bytes_copy s
 
+/-- [rule_eval::lowering::any_contract_excluded_functions]:
+    Source: 'crates/rule-eval/src/lowering.rs', lines 71:0-80:1
+    Visibility: public -/
+def lowering.any_contract_excluded_functions
+  : Result (alloc.vec.Vec (alloc.vec.Vec Std.U8)) := do
+  let s ←
+    lift (Array.to_slice
+      (Array.make 15#usize [
+        115#u8, 117#u8, 98#u8, 109#u8, 105#u8, 116#u8, 95#u8, 103#u8, 117#u8,
+        97#u8, 114#u8, 100#u8, 105#u8, 97#u8, 110#u8
+        ]))
+  let v ← bytes.bytes_copy s
+  let out ← alloc.vec.Vec.push (alloc.vec.Vec.new (alloc.vec.Vec Std.U8)) v
+  let s1 ←
+    lift (Array.to_slice
+      (Array.make 14#usize [
+        97#u8, 112#u8, 112#u8, 114#u8, 111#u8, 118#u8, 101#u8, 95#u8, 99#u8,
+        104#u8, 97#u8, 110#u8, 103#u8, 101#u8
+        ]))
+  let v1 ← bytes.bytes_copy s1
+  let out1 ← alloc.vec.Vec.push out v1
+  let s2 ←
+    lift (Array.to_slice
+      (Array.make 4#usize [ 109#u8, 105#u8, 110#u8, 116#u8 ]))
+  let v2 ← bytes.bytes_copy s2
+  let out2 ← alloc.vec.Vec.push out1 v2
+  let s3 ←
+    lift (Array.to_slice
+      (Array.make 8#usize [
+        99#u8, 108#u8, 97#u8, 119#u8, 98#u8, 97#u8, 99#u8, 107#u8
+        ]))
+  let v3 ← bytes.bytes_copy s3
+  let out3 ← alloc.vec.Vec.push out2 v3
+  let s4 ←
+    lift (Array.to_slice
+      (Array.make 9#usize [
+        115#u8, 101#u8, 116#u8, 95#u8, 97#u8, 100#u8, 109#u8, 105#u8, 110#u8
+        ]))
+  let v4 ← bytes.bytes_copy s4
+  let out4 ← alloc.vec.Vec.push out3 v4
+  let s5 ←
+    lift (Array.to_slice
+      (Array.make 14#usize [
+        115#u8, 101#u8, 116#u8, 95#u8, 97#u8, 117#u8, 116#u8, 104#u8, 111#u8,
+        114#u8, 105#u8, 122#u8, 101#u8, 100#u8
+        ]))
+  let v5 ← bytes.bytes_copy s5
+  alloc.vec.Vec.push out4 v5
+
 /-- [rule_eval::lowering::u32_xdr]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 58:0-69:1
+    Source: 'crates/rule-eval/src/lowering.rs', lines 86:0-97:1
     Visibility: public -/
 def lowering.u32_xdr (v : Std.U32) : Result (alloc.vec.Vec Std.U8) := do
   let i ← v / 16777216#u32
@@ -3097,7 +3177,7 @@ def lowering.u32_xdr (v : Std.U32) : Result (alloc.vec.Vec Std.U8) := do
   bytes.bytes_copy s
 
 /-- [rule_eval::lowering::resolve]: loop body 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 74:4-81:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 102:4-109:1 -/
 @[rust_loop_body]
 def lowering.resolve_loop.body
   (id : Slice Std.U8) (signers : Slice document.SignerDecl) (i : Std.Usize) :
@@ -3117,7 +3197,7 @@ def lowering.resolve_loop.body
   else ok (done none)
 
 /-- [rule_eval::lowering::resolve]: loop 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 74:4-81:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 102:4-109:1 -/
 @[rust_loop]
 def lowering.resolve_loop
   (id : Slice Std.U8) (signers : Slice document.SignerDecl) (i : Std.Usize) :
@@ -3128,7 +3208,7 @@ def lowering.resolve_loop
     i
 
 /-- [rule_eval::lowering::resolve]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 72:0-81:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 100:0-109:1 -/
 @[reducible]
 def lowering.resolve
   (id : Slice Std.U8) (signers : Slice document.SignerDecl) :
@@ -3137,7 +3217,7 @@ def lowering.resolve
   lowering.resolve_loop id signers 0#usize
 
 /-- [rule_eval::lowering::named]: loop body 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 88:4-93:5 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 116:4-121:5 -/
 @[rust_loop_body]
 def lowering.named_loop.body
   (ids : Slice (alloc.vec.Vec Std.U8)) (signers : Slice document.SignerDecl)
@@ -3160,7 +3240,7 @@ def lowering.named_loop.body
   else ok (done out)
 
 /-- [rule_eval::lowering::named]: loop 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 88:4-93:5 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 116:4-121:5 -/
 @[rust_loop]
 def lowering.named_loop
   (ids : Slice (alloc.vec.Vec Std.U8)) (signers : Slice document.SignerDecl)
@@ -3172,7 +3252,7 @@ def lowering.named_loop
     (out, i)
 
 /-- [rule_eval::lowering::named]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 85:0-95:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 113:0-123:1 -/
 @[reducible]
 def lowering.named
   (ids : Slice (alloc.vec.Vec Std.U8)) (signers : Slice document.SignerDecl) :
@@ -3181,7 +3261,7 @@ def lowering.named
   lowering.named_loop ids signers (alloc.vec.Vec.new signer.Signer) 0#usize
 
 /-- [rule_eval::lowering::principal_ids]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 98:0-102:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 126:0-130:1 -/
 def lowering.principal_ids
   (p : document.Principals) : Result (Slice (alloc.vec.Vec Std.U8)) := do
   let ids ←
@@ -3191,7 +3271,7 @@ def lowering.principal_ids
   ok (alloc.vec.Vec.deref ids)
 
 /-- [rule_eval::lowering::threshold_of]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 107:0-117:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 135:0-145:1 -/
 def lowering.threshold_of
   (p : document.Principals) (count : Std.Usize) : Result Std.U32 := do
   match p with
@@ -3202,20 +3282,27 @@ def lowering.threshold_of
     else ok (UScalar.cast .U32 count)
   | document.Principals.Threshold _ m => ok m
 
-/-- [rule_eval::lowering::contract_of]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 120:0-125:1 -/
-def lowering.contract_of
-  (s : document.Scope) (account : Slice Std.U8) :
-  Result (alloc.vec.Vec Std.U8)
+/-- [rule_eval::lowering::target_of]:
+    Source: 'crates/rule-eval/src/lowering.rs', lines 149:0-155:1 -/
+def lowering.target_of
+  (s : document.Scope) (account : Slice Std.U8)
+  (ex : Slice (alloc.vec.Vec Std.U8)) :
+  Result rule.Target
   := do
   match s with
   | document.Scope.Contract a =>
     let s1 := alloc.vec.Vec.deref a
-    bytes.bytes_copy s1
-  | document.Scope.SelfAdmin => bytes.bytes_copy account
+    let v ← bytes.bytes_copy s1
+    ok (rule.Target.Contract v)
+  | document.Scope.SelfAdmin =>
+    let v ← bytes.bytes_copy account
+    ok (rule.Target.Contract v)
+  | document.Scope.AnyContract =>
+    let v ← bytes.bytes_list_copy ex
+    ok (rule.Target.AnyExcept v)
 
 /-- [rule_eval::lowering::covers_transfer]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 128:0-133:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 158:0-163:1 -/
 def lowering.covers_transfer
   (functions : Option (alloc.vec.Vec (alloc.vec.Vec Std.U8))) :
   Result Bool
@@ -3229,7 +3316,7 @@ def lowering.covers_transfer
     bytes.bytes_in s s1
 
 /-- [rule_eval::lowering::capped_functions]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 137:0-143:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 167:0-173:1 -/
 def lowering.capped_functions
   (functions : Option (alloc.vec.Vec (alloc.vec.Vec Std.U8))) :
   Result rule.Functions
@@ -3244,7 +3331,7 @@ def lowering.capped_functions
   else ok (rule.Functions.Only (alloc.vec.Vec.new (alloc.vec.Vec Std.U8)))
 
 /-- [rule_eval::lowering::listed_functions]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 147:0-152:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 177:0-182:1 -/
 def lowering.listed_functions
   (functions : Option (alloc.vec.Vec (alloc.vec.Vec Std.U8))) :
   Result rule.Functions
@@ -3257,9 +3344,9 @@ def lowering.listed_functions
     let v ← bytes.bytes_list_copy s
     ok (rule.Functions.Only v)
 
-/-- [rule_eval::lowering::lower_functions]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 155:0-160:1 -/
-def lowering.lower_functions
+/-- [rule_eval::lowering::rule_functions]:
+    Source: 'crates/rule-eval/src/lowering.rs', lines 185:0-190:1 -/
+def lowering.rule_functions
   (functions : Option (alloc.vec.Vec (alloc.vec.Vec Std.U8)))
   (cap : Option document.DocCap) :
   Result rule.Functions
@@ -3268,8 +3355,31 @@ def lowering.lower_functions
   | none => lowering.listed_functions functions
   | some _ => lowering.capped_functions functions
 
+/-- [rule_eval::lowering::scope_functions]:
+    Source: 'crates/rule-eval/src/lowering.rs', lines 195:0-201:1 -/
+def lowering.scope_functions
+  (s : document.Scope) (listed : rule.Functions) : Result rule.Functions := do
+  match s with
+  | document.Scope.Contract _ => ok listed
+  | document.Scope.SelfAdmin => ok listed
+  | document.Scope.AnyContract =>
+    let v ← lowering.any_contract_excluded_functions
+    let s1 := alloc.vec.Vec.deref v
+    attenuate.functions_without listed s1
+
+/-- [rule_eval::lowering::lower_functions]:
+    Source: 'crates/rule-eval/src/lowering.rs', lines 204:0-206:1 -/
+def lowering.lower_functions
+  (s : document.Scope)
+  (functions : Option (alloc.vec.Vec (alloc.vec.Vec Std.U8)))
+  (cap : Option document.DocCap) :
+  Result rule.Functions
+  := do
+  let f ← lowering.rule_functions functions cap
+  lowering.scope_functions s f
+
 /-- [rule_eval::lowering::strings_within]: loop body 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 167:4-172:5 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 213:4-218:5 -/
 @[rust_loop_body]
 def lowering.strings_within_loop.body
   (values : Slice (alloc.vec.Vec Std.U8)) (out : alloc.vec.Vec val.Val)
@@ -3295,7 +3405,7 @@ def lowering.strings_within_loop.body
   else ok (done out)
 
 /-- [rule_eval::lowering::strings_within]: loop 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 167:4-172:5 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 213:4-218:5 -/
 @[rust_loop]
 def lowering.strings_within_loop
   (values : Slice (alloc.vec.Vec Std.U8)) (out : alloc.vec.Vec val.Val)
@@ -3307,7 +3417,7 @@ def lowering.strings_within_loop
     (out, i)
 
 /-- [rule_eval::lowering::strings_within]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 164:0-174:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 210:0-220:1 -/
 @[reducible]
 def lowering.strings_within
   (values : Slice (alloc.vec.Vec Std.U8)) :
@@ -3316,7 +3426,7 @@ def lowering.strings_within
   lowering.strings_within_loop values (alloc.vec.Vec.new val.Val) 0#usize
 
 /-- [rule_eval::lowering::lower_pred]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 177:0-185:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 223:0-231:1 -/
 def lowering.lower_pred
   (index : Std.U32) (pred : document.Pred) (account : Slice Std.U8) :
   Result rule.Cond
@@ -3342,7 +3452,7 @@ def lowering.lower_pred
     ok (rule.Cond.ArgEq index (val.Val.Other v1))
 
 /-- [rule_eval::lowering::lower_args]: loop body 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 191:4-194:5 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 237:4-240:5 -/
 @[rust_loop_body]
 def lowering.lower_args_loop.body
   (args : Slice document.ArgConstraint) (account : Slice Std.U8)
@@ -3361,7 +3471,7 @@ def lowering.lower_args_loop.body
   else ok (done out)
 
 /-- [rule_eval::lowering::lower_args]: loop 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 191:4-194:5 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 237:4-240:5 -/
 @[rust_loop]
 def lowering.lower_args_loop
   (args : Slice document.ArgConstraint) (account : Slice Std.U8)
@@ -3373,7 +3483,7 @@ def lowering.lower_args_loop
     (out, i)
 
 /-- [rule_eval::lowering::lower_args]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 188:0-196:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 234:0-242:1 -/
 @[reducible]
 def lowering.lower_args
   (args : Slice document.ArgConstraint) (account : Slice Std.U8) :
@@ -3382,14 +3492,14 @@ def lowering.lower_args
   lowering.lower_args_loop args account (alloc.vec.Vec.new rule.Cond) 0#usize
 
 /-- [rule_eval::lowering::with_amount]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 200:0-204:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 246:0-250:1 -/
 def lowering.with_amount
   (conds : alloc.vec.Vec rule.Cond) : Result (alloc.vec.Vec rule.Cond) := do
   alloc.vec.Vec.push conds (rule.Cond.ArgI128AtMost lowering.AMOUNT_ARG
     core.num.I128.MAX)
 
 /-- [rule_eval::lowering::lower_conds]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 208:0-221:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 254:0-267:1 -/
 def lowering.lower_conds
   (args : Option (alloc.vec.Vec document.ArgConstraint))
   (cap : Option document.DocCap) (account : Slice Std.U8) :
@@ -3405,7 +3515,7 @@ def lowering.lower_conds
   | some _ => lowering.with_amount out
 
 /-- [rule_eval::lowering::lower_cap]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 224:0-233:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 270:0-279:1 -/
 def lowering.lower_cap
   (cap : Option document.DocCap) : Result (Option rule.Cap) := do
   match cap with
@@ -3419,7 +3529,7 @@ def lowering.lower_cap
       })
 
 /-- [rule_eval::lowering::last_ledger]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 237:0-242:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 283:0-288:1 -/
 def lowering.last_ledger
   (not_after_ledger : Option Std.U32) : Result (Option Std.U32) := do
   match not_after_ledger with
@@ -3428,19 +3538,20 @@ def lowering.last_ledger
               ok (some i)
 
 /-- [rule_eval::lowering::lower_rule]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 246:0-268:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 292:0-316:1 -/
 def lowering.lower_rule
   (r : document.DocRule) (signers : Slice document.SignerDecl)
-  (account : Slice Std.U8) (generation : Option Std.U64) :
+  (account : Slice Std.U8) (ex : Slice (alloc.vec.Vec Std.U8))
+  (generation : Option Std.U64) :
   Result rule.Rule
   := do
   let s ← lowering.principal_ids r.principals
   let rule_signers ← lowering.named s signers
   let i := alloc.vec.Vec.len rule_signers
   let threshold ← lowering.threshold_of r.principals i
-  let v ← lowering.contract_of r.scope account
-  let f ← lowering.lower_functions r.functions r.cap
-  let v1 ← lowering.lower_conds r.args r.cap account
+  let t ← lowering.target_of r.scope account ex
+  let f ← lowering.lower_functions r.scope r.functions r.cap
+  let v ← lowering.lower_conds r.args r.cap account
   let o ← lowering.lower_cap r.cap
   let o1 ← lowering.last_ledger r.not_after_ledger
   match r.scope with
@@ -3448,9 +3559,9 @@ def lowering.lower_rule
     let o2 ← rule.auth_root_copy r.auth_root
     ok
       {
-        contract := v,
+        target := t,
         functions := f,
-        conds := v1,
+        conds := v,
         signers := rule_signers,
         threshold,
         cap := o,
@@ -3461,9 +3572,9 @@ def lowering.lower_rule
   | document.Scope.SelfAdmin =>
     ok
       {
-        contract := v,
+        target := t,
         functions := f,
-        conds := v1,
+        conds := v,
         signers := rule_signers,
         threshold,
         cap := o,
@@ -3471,14 +3582,29 @@ def lowering.lower_rule
         generation,
         auth_root := none
       }
+  | document.Scope.AnyContract =>
+    let o2 ← rule.auth_root_copy r.auth_root
+    ok
+      {
+        target := t,
+        functions := f,
+        conds := v,
+        signers := rule_signers,
+        threshold,
+        cap := o,
+        valid_until := o1,
+        generation,
+        auth_root := o2
+      }
 
-/-- [rule_eval::lowering::lower_rules]: loop body 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 280:4-283:5 -/
+/-- [rule_eval::lowering::lower_each]: loop body 0:
+    Source: 'crates/rule-eval/src/lowering.rs', lines 329:4-332:5 -/
 @[rust_loop_body]
-def lowering.lower_rules_loop.body
+def lowering.lower_each_loop.body
   (rules : Slice document.DocRule) (signers : Slice document.SignerDecl)
-  (account : Slice Std.U8) (generation : Option Std.U64)
-  (out : alloc.vec.Vec rule.Rule) (i : Std.Usize) :
+  (account : Slice Std.U8) (ex : Slice (alloc.vec.Vec Std.U8))
+  (generation : Option Std.U64) (out : alloc.vec.Vec rule.Rule) (i : Std.Usize)
+  :
   Result (ControlFlow ((alloc.vec.Vec rule.Rule) × Std.Usize) (alloc.vec.Vec
     rule.Rule))
   := do
@@ -3486,39 +3612,78 @@ def lowering.lower_rules_loop.body
   if i < i1
   then
     let dr ← Slice.index_usize rules i
-    let r ← lowering.lower_rule dr signers account generation
+    let r ← lowering.lower_rule dr signers account ex generation
     let out1 ← alloc.vec.Vec.push out r
     let i2 ← i + 1#usize
     ok (cont (out1, i2))
   else ok (done out)
 
-/-- [rule_eval::lowering::lower_rules]: loop 0:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 280:4-283:5 -/
+/-- [rule_eval::lowering::lower_each]: loop 0:
+    Source: 'crates/rule-eval/src/lowering.rs', lines 329:4-332:5 -/
 @[rust_loop]
-def lowering.lower_rules_loop
+def lowering.lower_each_loop
   (rules : Slice document.DocRule) (signers : Slice document.SignerDecl)
-  (account : Slice Std.U8) (generation : Option Std.U64)
-  (out : alloc.vec.Vec rule.Rule) (i : Std.Usize) :
+  (account : Slice Std.U8) (ex : Slice (alloc.vec.Vec Std.U8))
+  (generation : Option Std.U64) (out : alloc.vec.Vec rule.Rule) (i : Std.Usize)
+  :
   Result (alloc.vec.Vec rule.Rule)
   := do
   loop
-    (fun (out1, i1) => lowering.lower_rules_loop.body rules signers account
+    (fun (out1, i1) => lowering.lower_each_loop.body rules signers account ex
       generation out1 i1)
     (out, i)
 
-/-- [rule_eval::lowering::lower_rules]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 272:0-285:1 -/
+/-- [rule_eval::lowering::lower_each]:
+    Source: 'crates/rule-eval/src/lowering.rs', lines 320:0-334:1 -/
 @[reducible]
-def lowering.lower_rules
+def lowering.lower_each
   (rules : Slice document.DocRule) (signers : Slice document.SignerDecl)
-  (account : Slice Std.U8) (generation : Option Std.U64) :
+  (account : Slice Std.U8) (ex : Slice (alloc.vec.Vec Std.U8))
+  (generation : Option Std.U64) :
   Result (alloc.vec.Vec rule.Rule)
   := do
-  lowering.lower_rules_loop rules signers account generation (alloc.vec.Vec.new
-    rule.Rule) 0#usize
+  lowering.lower_each_loop rules signers account ex generation
+    (alloc.vec.Vec.new rule.Rule) 0#usize
+
+/-- [rule_eval::scoped::excluded]:
+    Source: 'crates/rule-eval/src/scoped.rs', lines 34:0-45:1
+    Visibility: public -/
+def scoped.excluded
+  (admin : document.Doc) (account : Slice Std.U8) :
+  Result (alloc.vec.Vec (alloc.vec.Vec Std.U8))
+  := do
+  let v ← bytes.bytes_copy account
+  let out ← alloc.vec.Vec.push (alloc.vec.Vec.new (alloc.vec.Vec Std.U8)) v
+  match admin.recovery with
+  | none => ok out
+  | some rc =>
+    let s := alloc.vec.Vec.deref rc.controller
+    let v1 ← bytes.bytes_copy s
+    let out1 ← alloc.vec.Vec.push out v1
+    match rc.zk with
+    | none => ok out1
+    | some z =>
+      let s1 := alloc.vec.Vec.deref z.adapter
+      let v2 ← bytes.bytes_copy s1
+      let out2 ← alloc.vec.Vec.push out1 v2
+      let s2 := alloc.vec.Vec.deref z.pool
+      let v3 ← bytes.bytes_copy s2
+      alloc.vec.Vec.push out2 v3
+
+/-- [rule_eval::lowering::lower_rules]:
+    Source: 'crates/rule-eval/src/lowering.rs', lines 339:0-342:1 -/
+def lowering.lower_rules
+  (d : document.Doc) (account : Slice Std.U8) (generation : Option Std.U64) :
+  Result (alloc.vec.Vec rule.Rule)
+  := do
+  let ex ← scoped.excluded d account
+  let s := alloc.vec.Vec.deref d.rules
+  let s1 := alloc.vec.Vec.deref d.signers
+  let s2 := alloc.vec.Vec.deref ex
+  lowering.lower_each s s1 account s2 generation
 
 /-- [rule_eval::lowering::recovery_rule]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 290:0-302:1
+    Source: 'crates/rule-eval/src/lowering.rs', lines 347:0-359:1
     Visibility: public -/
 def lowering.recovery_rule (account : Slice Std.U8) : Result rule.Rule := do
   let v ← bytes.bytes_copy account
@@ -3527,7 +3692,7 @@ def lowering.recovery_rule (account : Slice Std.U8) : Result rule.Rule := do
   let v2 ← bytes.bytes_list_copy s
   ok
     {
-      contract := v,
+      target := (rule.Target.Contract v),
       functions := (rule.Functions.Only v2),
       conds := (alloc.vec.Vec.new rule.Cond),
       signers := (alloc.vec.Vec.new signer.Signer),
@@ -3539,7 +3704,7 @@ def lowering.recovery_rule (account : Slice Std.U8) : Result rule.Rule := do
     }
 
 /-- [rule_eval::lowering::with_recovery]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 305:0-309:1 -/
+    Source: 'crates/rule-eval/src/lowering.rs', lines 362:0-366:1 -/
 def lowering.with_recovery
   (rules : alloc.vec.Vec rule.Rule) (account : Slice Std.U8) :
   Result (alloc.vec.Vec rule.Rule)
@@ -3548,21 +3713,19 @@ def lowering.with_recovery
   alloc.vec.Vec.push rules r
 
 /-- [rule_eval::lowering::lower]:
-    Source: 'crates/rule-eval/src/lowering.rs', lines 315:0-321:1
+    Source: 'crates/rule-eval/src/lowering.rs', lines 372:0-378:1
     Visibility: public -/
 def lowering.lower
   (d : document.Doc) (account : Slice Std.U8) :
   Result (alloc.vec.Vec rule.Rule)
   := do
-  let s := alloc.vec.Vec.deref d.rules
-  let s1 := alloc.vec.Vec.deref d.signers
-  let out ← lowering.lower_rules s s1 account none
+  let out ← lowering.lower_rules d account none
   match d.recovery with
   | none => ok out
   | some _ => lowering.with_recovery out account
 
 /-- [rule_eval::rule::auth_root_narrows]:
-    Source: 'crates/rule-eval/src/rule.rs', lines 184:0-195:1
+    Source: 'crates/rule-eval/src/rule.rs', lines 203:0-214:1
     Visibility: public -/
 def rule.auth_root_narrows
   (child : Option rule.AuthRoot) (parent : Option rule.AuthRoot) :
@@ -3761,40 +3924,15 @@ def rule_set.allows_batch
   rule_set.allows_batch_loop rules contexts authenticated 0#usize
 
 /-- [rule_eval::scoped::ScopeError]
-    Source: 'crates/rule-eval/src/scoped.rs', lines 21:0-26:1
+    Source: 'crates/rule-eval/src/scoped.rs', lines 22:0-28:1
     Visibility: public -/
 @[discriminant isize]
 inductive scoped.ScopeError where
 | RecoveryConfigured : scoped.ScopeError
 | ExcludedScope : scoped.ScopeError
 
-/-- [rule_eval::scoped::excluded]:
-    Source: 'crates/rule-eval/src/scoped.rs', lines 32:0-43:1
-    Visibility: public -/
-def scoped.excluded
-  (admin : document.Doc) (account : Slice Std.U8) :
-  Result (alloc.vec.Vec (alloc.vec.Vec Std.U8))
-  := do
-  let v ← bytes.bytes_copy account
-  let out ← alloc.vec.Vec.push (alloc.vec.Vec.new (alloc.vec.Vec Std.U8)) v
-  match admin.recovery with
-  | none => ok out
-  | some rc =>
-    let s := alloc.vec.Vec.deref rc.controller
-    let v1 ← bytes.bytes_copy s
-    let out1 ← alloc.vec.Vec.push out v1
-    match rc.zk with
-    | none => ok out1
-    | some z =>
-      let s1 := alloc.vec.Vec.deref z.adapter
-      let v2 ← bytes.bytes_copy s1
-      let out2 ← alloc.vec.Vec.push out1 v2
-      let s2 := alloc.vec.Vec.deref z.pool
-      let v3 ← bytes.bytes_copy s2
-      alloc.vec.Vec.push out2 v3
-
 /-- [rule_eval::scoped::scope_excluded]:
-    Source: 'crates/rule-eval/src/scoped.rs', lines 46:0-51:1 -/
+    Source: 'crates/rule-eval/src/scoped.rs', lines 49:0-55:1 -/
 def scoped.scope_excluded
   (s : document.Scope) (account : Slice Std.U8)
   (excluded : Slice (alloc.vec.Vec Std.U8)) :
@@ -3809,9 +3947,10 @@ def scoped.scope_excluded
     else let s2 := alloc.vec.Vec.deref a
          bytes.bytes_in s2 excluded
   | document.Scope.SelfAdmin => ok true
+  | document.Scope.AnyContract => ok true
 
 /-- [rule_eval::scoped::any_excluded]: loop body 0:
-    Source: 'crates/rule-eval/src/scoped.rs', lines 57:4-64:1 -/
+    Source: 'crates/rule-eval/src/scoped.rs', lines 61:4-68:1 -/
 @[rust_loop_body]
 def scoped.any_excluded_loop.body
   (rules : Slice document.DocRule) (account : Slice Std.U8)
@@ -3830,7 +3969,7 @@ def scoped.any_excluded_loop.body
   else ok (done false)
 
 /-- [rule_eval::scoped::any_excluded]: loop 0:
-    Source: 'crates/rule-eval/src/scoped.rs', lines 57:4-64:1 -/
+    Source: 'crates/rule-eval/src/scoped.rs', lines 61:4-68:1 -/
 @[rust_loop]
 def scoped.any_excluded_loop
   (rules : Slice document.DocRule) (account : Slice Std.U8)
@@ -3842,7 +3981,7 @@ def scoped.any_excluded_loop
     i
 
 /-- [rule_eval::scoped::any_excluded]:
-    Source: 'crates/rule-eval/src/scoped.rs', lines 55:0-64:1 -/
+    Source: 'crates/rule-eval/src/scoped.rs', lines 59:0-68:1 -/
 @[reducible]
 def scoped.any_excluded
   (rules : Slice document.DocRule) (account : Slice Std.U8)
@@ -3852,7 +3991,7 @@ def scoped.any_excluded
   scoped.any_excluded_loop rules account excluded 0#usize
 
 /-- [rule_eval::scoped::lower_scoped]:
-    Source: 'crates/rule-eval/src/scoped.rs', lines 75:0-90:1
+    Source: 'crates/rule-eval/src/scoped.rs', lines 80:0-95:1
     Visibility: public -/
 def scoped.lower_scoped
   (d : document.Doc) (account : Slice Std.U8)
@@ -3866,9 +4005,7 @@ def scoped.lower_scoped
     if b
     then ok (core.result.Result.Err scoped.ScopeError.ExcludedScope)
     else
-      let s1 := alloc.vec.Vec.deref d.rules
-      let s2 := alloc.vec.Vec.deref d.signers
-      let v ← lowering.lower_rules s1 s2 account (some generation)
+      let v ← lowering.lower_rules d account (some generation)
       ok (core.result.Result.Ok v)
   | some _ => ok (core.result.Result.Err scoped.ScopeError.RecoveryConfigured)
 

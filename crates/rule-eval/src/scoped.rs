@@ -8,7 +8,8 @@
 //! a self-admin scope or by its address, and every contract of the excluded
 //! set, which [`excluded`] takes from the admin document: the account, its
 //! recovery controller, and the adapter and pool of its zero-knowledge
-//! factor.
+//! factor. An any-contract scope is refused too: it reaches every contract
+//! outside its own document's excluded set, and a grant names its contracts.
 
 use alloc::vec::Vec;
 
@@ -21,7 +22,8 @@ use crate::rule::Rule;
 pub enum ScopeError {
     /// The document has a recovery configuration.
     RecoveryConfigured,
-    /// A rule applies to the account or to a contract of the excluded set.
+    /// A rule applies to the account or to a contract of the excluded set,
+    /// or has an any-contract scope.
     ExcludedScope,
 }
 
@@ -42,11 +44,13 @@ pub fn excluded(admin: &Doc, account: &[u8]) -> Vec<Vec<u8>> {
     out
 }
 
-/// Whether scope `s` applies to `account` or to a contract of `excluded`.
+/// Whether scope `s` may not appear in a scoped document: it applies to
+/// `account` or to a contract of `excluded`, or it is an any-contract scope.
 fn scope_excluded(s: &Scope, account: &[u8], excluded: &[Vec<u8>]) -> bool {
     match s {
         Scope::SelfAdmin => true,
         Scope::Contract(a) => bytes_eq(a, account) || bytes_in(a, excluded),
+        Scope::AnyContract => true,
     }
 }
 
@@ -70,8 +74,9 @@ fn any_excluded(rules: &[DocRule], account: &[u8], excluded: &[Vec<u8>]) -> bool
 /// # Errors
 ///
 /// - [`ScopeError::RecoveryConfigured`] if `d` has a recovery configuration;
-/// - [`ScopeError::ExcludedScope`] if a rule of `d` has a self-admin scope,
-///   or a contract scope on `account` or on a contract of `excluded`.
+/// - [`ScopeError::ExcludedScope`] if a rule of `d` has a self-admin or an
+///   any-contract scope, or a contract scope on `account` or on a contract
+///   of `excluded`.
 pub fn lower_scoped(
     d: &Doc,
     account: &[u8],
@@ -84,7 +89,7 @@ pub fn lower_scoped(
             if any_excluded(&d.rules, account, excluded) {
                 return Err(ScopeError::ExcludedScope);
             }
-            Ok(lower_rules(&d.rules, &d.signers, account, Some(generation)))
+            Ok(lower_rules(d, account, Some(generation)))
         }
     }
 }

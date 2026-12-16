@@ -7,9 +7,10 @@ Concrete verdicts of the chain vocabulary, each checked by the kernel with
 `decide` or `rfl`. A rule allows `transfer` on one token contract with argument 2 (the
 amount) capped at 100, with no signer requirement. A second rule allows the same
 call when two of three signers are authenticated. A wildcard rule allows every
-function of the token, a rule with `argIn` and `argStrPrefix` conditions reads
-string arguments, and authorizations show the expiry, generation and
-unauthorized-signer refusals.
+function of the token, a rule on every contract but two allows calls to any
+other, a rule with `argIn` and `argStrPrefix` conditions reads string arguments,
+and authorizations show the expiry, generation and unauthorized-signer
+refusals.
 -/
 
 namespace RuleCore.Chain.Examples
@@ -20,8 +21,8 @@ def from' : Val := .address [1]
 def to : Val := .address [2]
 
 def capped : Rule :=
-  { contract := token, functions := .only [transfer], conds := [.argI128AtMost 2 100], signers := [],
-    threshold := 0 }
+  { target := .contract token, functions := .only [transfer], conds := [.argI128AtMost 2 100],
+    signers := [], threshold := 0 }
 
 /-- At the cap. -/
 example : RuleSet.allows [capped] (.call token transfer [from', to, .i128 100]) [] = true := by
@@ -106,7 +107,7 @@ def approve : Bytes := [0x61, 0x70]
 
 /-- Every function of the token, with no other requirement. -/
 def anyCall : Rule :=
-  { contract := token, functions := .any, conds := [], signers := [], threshold := 0 }
+  { target := .contract token, functions := .any, conds := [], signers := [], threshold := 0 }
 
 /-- The wildcard matches a function it was never told about. -/
 example : RuleSet.allows [anyCall] (.call token [0x00] []) [] = true := by
@@ -125,6 +126,33 @@ example : RuleSet.allows [{ anyCall with functions := .anyExcept [approve] }]
 example : RuleSet.restrictFunctions [anyCall] 0 [transfer] =
     .ok [{ anyCall with functions := .only [transfer] }] :=
   rfl
+
+def account : Bytes := [0x01, 0x01]
+def controller : Bytes := [0x02, 0x02]
+
+/-- Every function of every contract but the account and its controller. -/
+def anyContract : Rule :=
+  { anyCall with target := .anyExcept [account, controller] }
+
+/-- It allows a call to a contract it was never told about. -/
+example : RuleSet.allows [anyContract] (.call [0x33] transfer []) [] = true := by
+  decide
+
+/-- It allows no call to an excluded contract. -/
+example : RuleSet.allows [anyContract] (.call account transfer []) [] = false := by
+  decide
+
+example : RuleSet.allows [anyContract] (.call controller [0x00] []) [] = false := by
+  decide
+
+/-- Contracts compare exactly: an extension of an excluded contract is not
+excluded. -/
+example : RuleSet.allows [anyContract] (.call (account ++ [0x00]) transfer []) [] = true := by
+  decide
+
+/-- It allows no creation. -/
+example : RuleSet.allows [anyContract] (.create token) [] = false := by
+  decide
 
 def pkg : Bytes := [0x70, 0x6B, 0x67]
 

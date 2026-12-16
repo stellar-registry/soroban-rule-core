@@ -31,8 +31,9 @@ The named traces follow the probes Perch's own harness runs on OpenZeppelin's
 smart account (a capped rule listing `approve`, a capped rule without
 functions, an extra authenticated signer, `not-after-ledger`, an over-long
 `string-in` value, a constraint-free rule, `string-prefix` on strings and
-symbols), and the scoped cases: the generation stamp, a stale generation, and
-each refusal. The randomized traces draw valid documents over a small universe
+symbols), any-contract rules (the excluded set, the excluded functions, a
+listed function they never cover), and the scoped cases: the generation stamp,
+a stale generation, and each refusal. The randomized traces draw valid documents over a small universe
 and authorizations built from their rules.
 -/
 
@@ -73,6 +74,7 @@ def Trace.issued (t : Trace) : Option UInt64 :=
 def encodeScope : Scope → Json
   | .contract a => tagged "contract" (.str (hex a))
   | .selfAdmin => .str "self_admin"
+  | .anyContract => .str "any_contract"
 
 def encodePrincipals : Principals → Json
   | .all ids => tagged "all" (encodeBytesList ids)
@@ -330,10 +332,50 @@ def withRecovery : Trace where
     authAt [transferOf 4] [1] 500,
     authAt [.call acct (s "apply_doc") []] [0] 500 [opsAddr]]
 
+/-- An any-contract rule that `ops` signs, as it signs the admin rule. -/
+def anyContractRule : Document.Rule := { scope := .anyContract, principals := .all [s "ops"] }
+
+/-- The recovery configuration the any-contract and scoped traces use. -/
+def recovery : Recovery := { controller := s "controller", zk := some ⟨s "adapter", s "pool"⟩ }
+
+def anyContract : Trace where
+  name := "document-any-contract"
+  description := "An any-contract rule lowers to every contract except the account, its recovery controller and its ZK adapter and pool, and to every function except the guardian approvals and the token-admin functions: under its signer it authorizes a call to any other contract and refuses a call to the account or to a contract of the recovery configuration, and a guardian approval or token-admin function on any contract; without its signer it refuses; the admin rule still authorizes a call to the account."
+  doc := { adminDoc [anyContractRule] with recovery := some recovery }
+  account := acct
+  authorizations := [
+    authAt [.call (s "dapp") (s "play") [.address acct]] [1] 500 [opsAddr],
+    authAt [transferOf 5] [1] 500 [opsAddr],
+    authAt [.call acct (s "execute") []] [1] 500 [opsAddr],
+    authAt [.call acct (s "apply_doc") []] [1] 500 [opsAddr],
+    authAt [.call (s "controller") (s "approve_change") []] [1] 500 [opsAddr],
+    authAt [.call (s "adapter") (s "f") []] [1] 500 [opsAddr],
+    authAt [.call (s "pool") (s "f") []] [1] 500 [opsAddr],
+    authAt [.call (s "dapp") (s "submit_guardian") []] [1] 500 [opsAddr],
+    authAt [.call (s "dapp") (s "approve_change") []] [1] 500 [opsAddr],
+    authAt [tokenCall "mint" [.address acct, i128 5]] [1] 500 [opsAddr],
+    authAt [tokenCall "clawback" [.address (s "a"), i128 5]] [1] 500 [opsAddr],
+    authAt [tokenCall "set_admin" [.address acct]] [1] 500 [opsAddr],
+    authAt [tokenCall "set_authorized" [.address (s "a"), .bool true]] [1] 500 [opsAddr],
+    authAt [.call (s "dapp") (s "play") []] [1] 500 [ciKey],
+    authAt [.call (s "dapp") (s "play") [], transferOf 1] [1, 1] 500 [opsAddr],
+    authAt [.call acct (s "execute") []] [0] 500 [opsAddr]]
+
+def anyContractListed : Trace where
+  name := "document-any-contract-listed"
+  description := "An any-contract rule listing play and mint, with no recovery configured, lowers to play alone on every contract but the account: play is authorized on any other contract, mint, which it lists, and another function are refused, and so is play on the account."
+  doc := adminDoc [{ anyContractRule with functions := some [s "play", s "mint"] }]
+  account := acct
+  authorizations := [
+    authAt [.call (s "dapp") (s "play") []] [1] 500 [opsAddr],
+    authAt [.call (s "controller") (s "play") []] [1] 500 [opsAddr],
+    authAt [tokenCall "mint" [.address acct, i128 5]] [1] 500 [opsAddr],
+    authAt [.call (s "dapp") (s "other") []] [1] 500 [opsAddr],
+    authAt [.call acct (s "play") []] [1] 500 [opsAddr]]
+
 /-- The admin document scoped documents are issued under. -/
 def scopeAdmin : Doc :=
-  { adminDoc [] with
-    recovery := some { controller := s "controller", zk := some ⟨s "adapter", s "pool"⟩ } }
+  { adminDoc [] with recovery := some recovery }
 
 def scopedIssued : Trace where
   name := "document-scoped-issued"
@@ -385,7 +427,8 @@ def named : List Trace := [
   scopedRefused "controller" "the recovery controller" (.contract (s "controller")),
   scopedRefused "adapter" "the ZK adapter" (.contract (s "adapter")),
   scopedRefused "pool" "the ZK pool" (.contract (s "pool")),
-  scopedRecovery]
+  scopedRecovery, anyContract, anyContractListed,
+  scopedRefused "any-contract" "every contract, by an any-contract scope" .anyContract]
 
 /-! ## Randomized traces -/
 
@@ -442,11 +485,20 @@ def argFor (p : Pred) : Gen Val := do
   | .stringPrefix pre => return .string (pre ++ (← pick [s "x", []]))
   | .u32Eq v => return .other (u32Xdr v)
 
+/-- A contract a call to which document rule `r` can cover: its scope's
+contract, the account for a self-admin scope, and a contract outside every
+excluded set for an any-contract scope. -/
+def contractFor (r : Document.Rule) : Bytes :=
+  match r.scope with
+  | .contract a => a
+  | .selfAdmin => acct
+  | .anyContract => s "dapp"
+
 /-- A call built from document rule `r`: usually its contract and one of its
 functions, with arguments for its predicates and, for a capped rule, an amount
 at argument 2. -/
 def callFor (r : Document.Rule) : Gen Context := do
-  let contract := r.scope.contractOn acct
+  let contract := contractFor r
   let fs := match r.cap, r.functions with
     | some _, _ => [s "transfer", s "transfer", s "approve"]
     | none, some fs => fs

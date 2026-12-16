@@ -12,7 +12,8 @@ The functions below map the types Aeneas generates for the `document` and
 * byte strings, `i128` and `u32` values, signers and rules as in
   `RuleCore.Equiv.Denote`;
 * `Scope`, `Principals`, `Pred` and `ScopeError` map each constructor to the
-  constructor of the same name (`SelfAdmin` to `selfAdmin`, `U32Eq` to `u32Eq`,
+  constructor of the same name (`SelfAdmin` to `selfAdmin`, `AnyContract` to
+  `anyContract`, `U32Eq` to `u32Eq`,
   `ExcludedScope` to `excludedScope`);
 * `ArgConstraint`, `DocCap`, `DocRule`, `SignerDecl`, `ZkFactor`, `Recovery` and
   `Doc` map each field to the field of the same name (`period_ledgers` to
@@ -35,6 +36,7 @@ open Aeneas Aeneas.Std
 def denoteScope : rule_eval.document.Scope → Document.Scope
   | .Contract a => .contract (denoteBytes a)
   | .SelfAdmin => .selfAdmin
+  | .AnyContract => .anyContract
 
 def denotePrincipals : rule_eval.document.Principals → Document.Principals
   | .All ids => .all (ids.val.map denoteBytes)

@@ -16,9 +16,9 @@ Each is structural, constructor for constructor and field for field:
   `Bytes` of the same bytes, each `Std.U8` the `UInt8` with the same bit vector;
 * an `i128` is its bit vector, a `u64` and a `u32` the `UInt64` and `UInt32`
   with the same bit vector;
-* `Val`, `Context`, `Cond`, `Functions` and `Signer` map each constructor to
-  the constructor of the same name (`ArgStrPrefix` to `argStrPrefix`,
-  `AnyExcept` to `anyExcept`), and `Cap` and `Rule` map each field to the
+* `Val`, `Context`, `Cond`, `Target`, `Functions` and `Signer` map each
+  constructor to the constructor of the same name (`ArgStrPrefix` to
+  `argStrPrefix`, `AnyExcept` to `anyExcept`), and `Cap` and `Rule` map each field to the
   field of the same name (`amount_arg` to `amountArg`, `valid_until` to
   `validUntil`), a rule's optional cap, last ledger and generation to the
   optional denoted value;
@@ -29,7 +29,8 @@ Each is structural, constructor for constructor and field for field:
   attenuation steps is the `Except` with the denoted payload.
 
 Every denotation is injective (`denoteVal_injective`, `denoteContext_injective`,
-`denoteCond_injective`, `denoteFunctions_injective`, `denoteSigner_injective`,
+`denoteCond_injective`, `denoteTarget_injective`, `denoteFunctions_injective`,
+`denoteSigner_injective`,
 `denoteSigners_injective`, `denoteCap_injective`, `denoteRule_injective`,
 `denoteRules_injective`, `denoteOutcome_injective`), so two extracted values
 with the same meaning are the same value.
@@ -73,6 +74,10 @@ def denoteCond : rule_eval.rule.Cond → Chain.Cond
   | .ArgIn index values => .argIn (denoteU32 index) (values.val.map denoteVal)
   | .ArgStrPrefix index pre => .argStrPrefix (denoteU32 index) (denoteBytes pre)
 
+def denoteTarget : rule_eval.rule.Target → Chain.Target
+  | .Contract address => .contract (denoteBytes address)
+  | .AnyExcept excluded => .anyExcept (excluded.val.map denoteBytes)
+
 def denoteFunctions : rule_eval.rule.Functions → Chain.Functions
   | .AnyExcept removed => .anyExcept (removed.val.map denoteBytes)
   | .Only listed => .only (listed.val.map denoteBytes)
@@ -94,7 +99,7 @@ def denoteAuthRoot (r : rule_eval.rule.AuthRoot) : Chain.AuthRoot :=
   ⟨denoteBytes r.contract, denoteBytes r.function⟩
 
 def denoteRule (r : rule_eval.rule.Rule) : Chain.Rule where
-  contract := denoteBytes r.contract
+  target := denoteTarget r.target
   functions := denoteFunctions r.functions
   conds := r.conds.val.map denoteCond
   signers := denoteSigners r.signers.val
@@ -206,6 +211,13 @@ theorem denoteCond_injective : Function.Injective denoteCond := by
       alloc.vec.Vec.ext _ _ ((List.map_injective_iff.mpr denoteVal_injective).eq_iff.mp h.2)]
   · rw [denoteU32_injective h.1, denoteBytes_injective h.2]
 
+theorem denoteTarget_injective : Function.Injective denoteTarget := by
+  intro a b h
+  cases a <;> cases b <;> simp only [denoteTarget, reduceCtorEq, Chain.Target.contract.injEq,
+    Chain.Target.anyExcept.injEq] at h
+  · rw [denoteBytes_injective h]
+  · rw [alloc.vec.Vec.ext _ _ ((List.map_injective_iff.mpr denoteBytes_injective).eq_iff.mp h)]
+
 theorem denoteFunctions_injective : Function.Injective denoteFunctions := by
   intro a b h
   cases a <;> cases b <;> simp only [denoteFunctions, reduceCtorEq, Chain.Functions.anyExcept.injEq,
@@ -245,7 +257,7 @@ theorem denoteRule_injective : Function.Injective denoteRule := by
   cases a
   cases b
   simp only [rule_eval.rule.Rule.mk.injEq]
-  exact ⟨denoteBytes_injective hc, denoteFunctions_injective hf,
+  exact ⟨denoteTarget_injective hc, denoteFunctions_injective hf,
     alloc.vec.Vec.ext _ _ ((List.map_injective_iff.mpr denoteCond_injective).eq_iff.mp hk),
     alloc.vec.Vec.ext _ _ (denoteSigners_injective hs), denoteU32_injective ht,
     Option.map_injective denoteCap_injective hcap, Option.map_injective denoteU32_injective hv,

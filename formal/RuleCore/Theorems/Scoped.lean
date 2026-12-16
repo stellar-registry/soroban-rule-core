@@ -7,8 +7,10 @@ import RuleCore.Theorems.Lowering
 Scoped lowering:
 
 * `Doc.lowerScoped_eq_ok`: what an accepted scoped lowering is: no recovery
-  configured, no rule on the account or the excluded set, and the document's
-  rules lowered with the generation.
+  configured, no rule on the account or the excluded set and no any-contract
+  rule, and the document's rules lowered with the generation.
+* `Doc.lowerScoped_anyContract`: a scoped document with an any-contract rule
+  is refused.
 * `Doc.lowerScoped_allows`, `Doc.lowerScoped_checkAuth`: compile soundness for
   scoped documents. The scoped lowering allows exactly what the document
   allows, and through `checkAuth` accepts exactly what the document accepts
@@ -17,7 +19,7 @@ Scoped lowering:
 Exclusion:
 
 * `Doc.lowerScoped_contract`: every rule a scoped document lowers to applies
-  to a contract that is neither the account nor in the excluded set.
+  to one contract, which is neither the account nor in the excluded set.
 * `Doc.lowerScoped_allows_excluded`: no such rule set allows a call to the
   account or to a contract of the excluded set, under any signers.
 * `Doc.lowerScoped_attenuateAll_excluded`: nor does any rule set attenuated
@@ -98,13 +100,23 @@ theorem Doc.lowerScoped_checkAuth {d : Doc} (hv : d.Valid) {acct : Bytes} {ex : 
   rw [Doc.lowerRules_eq_append hr, Doc.checkAuth_lowerAll hv,
     Doc.checkAuth_of_recovery_none hr]
 
+/-- A scoped document with an any-contract rule is refused, whatever the
+excluded set and the generation: a grant names its contracts. -/
+theorem Doc.lowerScoped_anyContract {d : Doc} {r : Rule} (hr : r ∈ d.rules)
+    (hs : r.scope = .anyContract) (acct : Bytes) (ex : List Bytes) (gen : UInt64)
+    (rs : Chain.RuleSet) : d.lowerScoped acct ex gen ≠ .ok rs := by
+  intro h
+  have := (Doc.lowerScoped_eq_ok h).2.1 r hr
+  rw [hs] at this
+  cases this
+
 /-! ## Exclusion -/
 
-/-- Every rule a scoped document lowers to applies to a contract that is
+/-- Every rule a scoped document lowers to applies to one contract, which is
 neither the account nor in the excluded set. -/
 theorem Doc.lowerScoped_contract {d : Doc} {acct : Bytes} {ex : List Bytes} {gen : UInt64}
     {rs : Chain.RuleSet} (h : d.lowerScoped acct ex gen = .ok rs) :
-    ∀ r ∈ rs, r.contract ≠ acct ∧ r.contract ∉ ex := by
+    ∀ r ∈ rs, ∃ a, r.target = .contract a ∧ a ≠ acct ∧ a ∉ ex := by
   obtain ⟨-, hex, rfl⟩ := Doc.lowerScoped_eq_ok h
   intro r hr
   simp only [Doc.lowerRules, List.mem_map] at hr
@@ -113,10 +125,11 @@ theorem Doc.lowerScoped_contract {d : Doc} {acct : Bytes} {ex : List Bytes} {gen
   simp only [Doc.lowerRule]
   cases hs : r₀.scope with
   | selfAdmin => rw [hs] at this; cases this
+  | anyContract => rw [hs] at this; cases this
   | contract a =>
     rw [hs] at this
     simp only [Scope.excludedBy, Bool.or_eq_false_iff, decide_eq_false_iff_not] at this
-    exact this
+    exact ⟨a, rfl, this⟩
 
 /-- No rule set a scoped document lowers to allows a call to the account or to
 a contract of the excluded set, under any signers. -/
@@ -126,8 +139,11 @@ theorem Doc.lowerScoped_allows_excluded {d : Doc} {acct : Bytes} {ex : List Byte
     (ha : rs.allows (.call contract function args) auth = true) :
     contract ≠ acct ∧ contract ∉ ex := by
   obtain ⟨r, hr, hra⟩ := (Chain.RuleSet.allows_iff rs _ auth).mp ha
-  obtain ⟨rfl, -⟩ := (Chain.Rule.allows_call_iff r contract function args auth).mp hra
-  exact Doc.lowerScoped_contract h r hr
+  obtain ⟨hc, -⟩ := (Chain.Rule.allows_call_iff r contract function args auth).mp hra
+  obtain ⟨a, ht, hne, hnex⟩ := Doc.lowerScoped_contract h r hr
+  rw [ht, Target.mem_contract] at hc
+  subst hc
+  exact ⟨hne, hnex⟩
 
 /-- Exclusion survives attenuation: no rule set attenuated from a scoped
 document's lowering allows a call to the account or to a contract of the

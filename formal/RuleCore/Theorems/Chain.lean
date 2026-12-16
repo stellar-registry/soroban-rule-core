@@ -55,14 +55,18 @@ Arguments:
 
 Byte strings (with `RuleCore.Bytes.eq_iff`):
 
-* `Rule.contract_eq_of_allows`: a rule allows only calls to exactly its
-  contract and exactly one of its functions.
+* `Rule.mem_of_allows`: a rule allows only calls to a contract of its target
+  and one of its functions.
+* `Rule.contract_eq_of_allows`: a rule on one contract allows only calls to
+  exactly that contract and exactly one of its functions.
+* `Rule.allows_excluded_false`: a rule on every contract but a list allows no
+  call to a contract of the list.
 * `Rule.allows_false_of_functions_nil`: a rule with an empty function list
   allows nothing.
-* `Rule.allows_call_any`: the wildcard matches every function of the rule's
-  contract.
+* `Rule.allows_call_any`: the wildcard matches every function of every
+  contract of the rule's target.
 * `Rule.allows_extension_false`, `Rule.allows_prefix_false`: a call to a
-  proper extension or a proper prefix of the rule's contract id is denied.
+  proper extension or a proper prefix of a rule's one contract is denied.
 
 Attenuation:
 
@@ -144,24 +148,25 @@ theorem Rule.signed_iff (r : Rule) (auth : List Signer) :
 theorem Rule.allows_call_iff (r : Rule) (contract function : Bytes) (args : List Val)
     (auth : List Signer) :
     r.allows (.call contract function args) auth = true ↔
-      contract = r.contract ∧ function ∈ r.functions ∧
+      contract ∈ r.target ∧ function ∈ r.functions ∧
         (∀ cond ∈ r.conds, cond.holds args = true) ∧ r.signed auth = true := by
   simp [Rule.allows, Rule.signed, Rule.denote, RuleCore.Rule.allows, Rule.scope, Cond.denote,
     and_assoc]
 
 theorem Rule.allows_iff (r : Rule) (c : Context) (auth : List Signer) :
     r.allows c auth = true ↔
-      ∃ function args, c = .call r.contract function args ∧ function ∈ r.functions ∧
-        (∀ cond ∈ r.conds, cond.holds args = true) ∧ r.signed auth = true := by
+      ∃ contract function args, c = .call contract function args ∧ contract ∈ r.target ∧
+        function ∈ r.functions ∧ (∀ cond ∈ r.conds, cond.holds args = true) ∧
+        r.signed auth = true := by
   cases c with
   | call contract function args =>
     rw [Rule.allows_call_iff]
     constructor
-    · rintro ⟨rfl, hf, hc, hs⟩
-      exact ⟨function, args, rfl, hf, hc, hs⟩
-    · rintro ⟨function', args', h, hf, hc, hs⟩
+    · rintro ⟨ht, hf, hc, hs⟩
+      exact ⟨contract, function, args, rfl, ht, hf, hc, hs⟩
+    · rintro ⟨contract', function', args', h, ht, hf, hc, hs⟩
       cases h
-      exact ⟨rfl, hf, hc, hs⟩
+      exact ⟨ht, hf, hc, hs⟩
   | create wasmHash =>
     simp [Rule.allows, Rule.denote, RuleCore.Rule.allows, Rule.scope]
 
@@ -412,48 +417,71 @@ theorem Cond.argEq_string_false_of_symbol {i : UInt32} {b : Bytes} {args : List 
 
 /-! ## Byte strings -/
 
-/-- A rule allows only calls to exactly its contract and exactly one of its
+/-- A rule allows only calls to a contract of its target and one of its
 functions. -/
-theorem Rule.contract_eq_of_allows {r : Rule} {contract function : Bytes} {args : List Val}
+theorem Rule.mem_of_allows {r : Rule} {contract function : Bytes} {args : List Val}
     {auth : List Signer} (h : r.allows (.call contract function args) auth = true) :
-    contract = r.contract ∧ function ∈ r.functions :=
+    contract ∈ r.target ∧ function ∈ r.functions :=
   let ⟨hc, hf, _⟩ := (Rule.allows_call_iff r contract function args auth).mp h
   ⟨hc, hf⟩
+
+/-- A rule on one contract allows only calls to exactly that contract and
+exactly one of its functions. -/
+theorem Rule.contract_eq_of_allows {r : Rule} {address contract function : Bytes}
+    {args : List Val} {auth : List Signer} (ht : r.target = .contract address)
+    (h : r.allows (.call contract function args) auth = true) :
+    contract = address ∧ function ∈ r.functions := by
+  have := Rule.mem_of_allows h
+  rw [ht, Target.mem_contract] at this
+  exact this
+
+/-- A rule on every contract but `excluded` allows no call to a contract of
+`excluded`, whatever its function, arguments and signers. -/
+theorem Rule.allows_excluded_false {r : Rule} {excluded : List Bytes}
+    (ht : r.target = .anyExcept excluded) {contract : Bytes} (hc : contract ∈ excluded)
+    (function : Bytes) (args : List Val) (auth : List Signer) :
+    r.allows (.call contract function args) auth = false := by
+  cases ha : r.allows (.call contract function args) auth
+  · rfl
+  · have := (Rule.mem_of_allows ha).1
+    rw [ht, Target.mem_anyExcept] at this
+    exact absurd hc this
 
 /-- A rule with an empty function list allows nothing. -/
 theorem Rule.allows_false_of_functions_nil {r : Rule} (h : r.functions = .only []) (c : Context)
     (auth : List Signer) : r.allows c auth = false := by
   cases ha : r.allows c auth
   · rfl
-  · obtain ⟨_, _, _, hf, _⟩ := (Rule.allows_iff r c auth).mp ha
+  · obtain ⟨_, _, _, _, _, hf, _⟩ := (Rule.allows_iff r c auth).mp ha
     simp [h] at hf
 
 /-- The wildcard matches every function: a rule whose functions are
-`Functions.any` allows a call to its contract exactly when its conditions and
-signer requirement hold, whatever the function. -/
-theorem Rule.allows_call_any {r : Rule} (h : r.functions = Functions.any)
-    (function : Bytes) (args : List Val) (auth : List Signer) :
-    r.allows (.call r.contract function args) auth = true ↔
+`Functions.any` allows a call to a contract of its target exactly when its
+conditions and signer requirement hold, whatever the function. -/
+theorem Rule.allows_call_any {r : Rule} (h : r.functions = Functions.any) {contract : Bytes}
+    (hc : contract ∈ r.target) (function : Bytes) (args : List Val) (auth : List Signer) :
+    r.allows (.call contract function args) auth = true ↔
       (∀ cond ∈ r.conds, cond.holds args = true) ∧ r.signed auth = true := by
   rw [Rule.allows_call_iff]
-  simp [h, Functions.any]
+  simp [h, Functions.any, hc]
 
-/-- No prefix match: a call to a proper extension of the rule's contract id is
+/-- No prefix match: a call to a proper extension of a rule's one contract is
 denied. -/
-theorem Rule.allows_extension_false (r : Rule) {ext : Bytes} (h : ext ≠ [])
-    (function : Bytes) (args : List Val) (auth : List Signer) :
-    r.allows (.call (r.contract ++ ext) function args) auth = false := by
-  cases ha : r.allows (.call (r.contract ++ ext) function args) auth
+theorem Rule.allows_extension_false (r : Rule) {address ext : Bytes}
+    (ht : r.target = .contract address) (h : ext ≠ []) (function : Bytes) (args : List Val)
+    (auth : List Signer) : r.allows (.call (address ++ ext) function args) auth = false := by
+  cases ha : r.allows (.call (address ++ ext) function args) auth
   · rfl
-  · exact absurd (Rule.contract_eq_of_allows ha).1 (Bytes.append_ne_self h)
+  · exact absurd (Rule.contract_eq_of_allows ht ha).1 (Bytes.append_ne_self h)
 
-/-- A call to a proper prefix of the rule's contract id is denied. -/
-theorem Rule.allows_prefix_false (r : Rule) {contract ext : Bytes}
-    (hp : contract ++ ext = r.contract) (h : ext ≠ []) (function : Bytes) (args : List Val)
-    (auth : List Signer) : r.allows (.call contract function args) auth = false := by
+/-- A call to a proper prefix of a rule's one contract is denied. -/
+theorem Rule.allows_prefix_false (r : Rule) {address contract ext : Bytes}
+    (ht : r.target = .contract address) (hp : contract ++ ext = address) (h : ext ≠ [])
+    (function : Bytes) (args : List Val) (auth : List Signer) :
+    r.allows (.call contract function args) auth = false := by
   cases ha : r.allows (.call contract function args) auth
   · rfl
-  · have hc := (Rule.contract_eq_of_allows ha).1
+  · have hc := (Rule.contract_eq_of_allows ht ha).1
     rw [hc] at hp
     exact absurd hp (Bytes.append_ne_self h)
 

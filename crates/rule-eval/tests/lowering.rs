@@ -8,9 +8,9 @@ mod common;
 use common::*;
 use rule_eval::{
     AMOUNT_ARG, ArgConstraint, Cond, Context, Doc, DocCap, DocRule, Functions, MAX_STRING_LEN,
-    Pred, Principals, Recovery, Refusal, Rule, Scope, ScopeError, Signer, SignerDecl, Val,
-    ZkFactor, allows, check_auth, empty_record, excluded, lower, lower_scoped, recovery_rule,
-    u32_xdr,
+    Pred, Principals, Recovery, Refusal, Rule, Scope, ScopeError, Signer, SignerDecl, Target, Val,
+    ZkFactor, allows, any_contract_excluded_functions, check_auth, empty_record, excluded, lower,
+    lower_scoped, recovery_rule, u32_xdr,
 };
 
 const ACCOUNT: &str = "account";
@@ -114,7 +114,7 @@ fn a_rule_without_a_function_list_lowers_to_the_wildcard() {
     let rules = lower(&doc(vec![doc_rule(None)]), &b(ACCOUNT));
     assert_eq!(rules.len(), 1);
     assert!(functions_eq(&rules[0].functions, &any_except(&[])));
-    assert_eq!(rules[0].contract, b(TOKEN));
+    assert!(target_eq(&rules[0].target, &Target::Contract(b(TOKEN))));
     assert!(rules[0].conds.is_empty());
     assert!(rules[0].cap.is_none() && rules[0].valid_until.is_none());
     assert!(rules[0].generation.is_none());
@@ -139,7 +139,7 @@ fn a_self_admin_rule_lowers_to_the_account() {
         ..doc_rule(None)
     };
     let rules = lower(&doc(vec![r]), &b(ACCOUNT));
-    assert_eq!(rules[0].contract, b(ACCOUNT));
+    assert!(target_eq(&rules[0].target, &Target::Contract(b(ACCOUNT))));
 }
 
 #[test]
@@ -270,7 +270,7 @@ fn recovery_adds_the_recovery_rule_last() {
     let rules = lower(&d, &b(ACCOUNT));
     assert_eq!(rules.len(), 2);
     assert!(rule_eq(&rules[1], &recovery_rule(&b(ACCOUNT))));
-    assert_eq!(rules[1].contract, b(ACCOUNT));
+    assert!(target_eq(&rules[1].target, &Target::Contract(b(ACCOUNT))));
     assert!(functions_eq(&rules[1].functions, &only(&["apply_doc"])));
     assert!(rules[1].signers.is_empty() && rules[1].threshold == 0);
 }
@@ -497,6 +497,7 @@ fn a_scoped_document_naming_an_excluded_contract_is_refused() {
     let ex = excluded(&admin(), &b(ACCOUNT));
     for scope in [
         Scope::SelfAdmin,
+        Scope::AnyContract,
         Scope::Contract(b(ACCOUNT)),
         Scope::Contract(b("controller")),
         Scope::Contract(b("adapter")),
@@ -520,6 +521,18 @@ fn a_scoped_document_naming_an_excluded_contract_is_refused() {
 fn a_scoped_document_never_reaches_the_account_whatever_set_it_is_given() {
     let sd = doc(vec![DocRule {
         scope: Scope::Contract(b(ACCOUNT)),
+        ..doc_rule(None)
+    }]);
+    assert!(matches!(
+        lower_scoped(&sd, &b(ACCOUNT), &[], 0),
+        Err(ScopeError::ExcludedScope)
+    ));
+}
+
+#[test]
+fn a_scoped_document_with_an_any_contract_rule_is_refused_whatever_set_it_is_given() {
+    let sd = doc(vec![DocRule {
+        scope: Scope::AnyContract,
         ..doc_rule(None)
     }]);
     assert!(matches!(
@@ -573,4 +586,172 @@ fn self_admin_wildcard_matches_any_function() {
         &rules[0].functions,
         &Functions::AnyExcept(vec![])
     ));
+}
+
+// ---------------------------------------------------------------------------
+// Any-contract rules.
+
+/// An admin document whose `ci` signs a self-admin rule and an any-contract
+/// rule, with recovery through a controller and a zero-knowledge factor.
+fn admin_any() -> Doc {
+    let mut d = admin();
+    d.rules.push(DocRule {
+        scope: Scope::AnyContract,
+        ..doc_rule(None)
+    });
+    d
+}
+
+const GUARDIAN_AND_TOKEN_ADMIN: [&str; 6] = [
+    "submit_guardian",
+    "approve_change",
+    "mint",
+    "clawback",
+    "set_admin",
+    "set_authorized",
+];
+
+#[test]
+fn the_any_contract_excluded_functions_are_the_guardian_approvals_and_token_admin_functions() {
+    let want: Vec<Vec<u8>> = GUARDIAN_AND_TOKEN_ADMIN.iter().map(|f| b(f)).collect();
+    assert_eq!(any_contract_excluded_functions(), want);
+}
+
+#[test]
+fn an_any_contract_rule_lowers_to_every_contract_but_the_excluded_set() {
+    let d = admin_any();
+    let rules = lower(&d, &b(ACCOUNT));
+    assert_eq!(rules.len(), 3);
+    let r = &rules[1];
+    assert!(target_eq(
+        &r.target,
+        &Target::AnyExcept(excluded(&d, &b(ACCOUNT)))
+    ));
+    let want: Vec<Vec<u8>> = [ACCOUNT, "controller", "adapter", "pool"]
+        .iter()
+        .map(|c| b(c))
+        .collect();
+    assert!(target_eq(&r.target, &Target::AnyExcept(want)));
+    assert!(functions_eq(
+        &r.functions,
+        &any_except(&GUARDIAN_AND_TOKEN_ADMIN)
+    ));
+    assert!(r.conds.is_empty() && r.cap.is_none() && r.valid_until.is_none());
+    assert!(r.generation.is_none() && r.auth_root.is_none());
+    assert_eq!(r.threshold, 1);
+}
+
+#[test]
+fn without_recovery_an_any_contract_rule_excludes_only_the_account() {
+    let rules = lower(
+        &doc(vec![DocRule {
+            scope: Scope::AnyContract,
+            ..doc_rule(None)
+        }]),
+        &b(ACCOUNT),
+    );
+    assert!(target_eq(
+        &rules[0].target,
+        &Target::AnyExcept(vec![b(ACCOUNT)])
+    ));
+    assert!(allows(&rules, &call("controller", "f", vec![]), &[ci()]));
+    assert!(!allows(&rules, &call(ACCOUNT, "f", vec![]), &[ci()]));
+}
+
+#[test]
+fn an_any_contract_rule_allows_other_contracts_and_functions() {
+    let rules = lower(&admin_any(), &b(ACCOUNT));
+    for ctx in [
+        transfer(5),
+        call("dapp", "play", vec![Val::Address(b(ACCOUNT))]),
+        call("dapp", "", vec![]),
+        call("controllerx", "f", vec![]),
+        call("", "f", vec![]),
+    ] {
+        let records: Vec<_> = rules.iter().map(|_| empty_record()).collect();
+        assert!(check_auth(&rules, &records, &[ctx], &[1], &[ci()], 500, 0).is_ok());
+    }
+}
+
+#[test]
+fn an_any_contract_rule_allows_nothing_on_the_excluded_set() {
+    let rules = lower(&admin_any(), &b(ACCOUNT));
+    for contract in [ACCOUNT, "controller", "adapter", "pool"] {
+        for function in ["apply_doc", "execute", "upgrade", "f"] {
+            let records: Vec<_> = rules.iter().map(|_| empty_record()).collect();
+            let ctx = call(contract, function, vec![]);
+            assert!(check_auth(&rules, &records, &[ctx], &[1], &[ci()], 500, 0).is_err());
+        }
+    }
+}
+
+#[test]
+fn an_any_contract_rule_allows_no_guardian_approval_or_token_admin_function() {
+    let rules = lower(&admin_any(), &b(ACCOUNT));
+    for contract in [TOKEN, "dapp", "other-controller"] {
+        for function in GUARDIAN_AND_TOKEN_ADMIN {
+            let records: Vec<_> = rules.iter().map(|_| empty_record()).collect();
+            let ctx = call(contract, function, vec![Val::Address(b(ACCOUNT))]);
+            assert!(check_auth(&rules, &records, &[ctx], &[1], &[ci()], 500, 0).is_err());
+        }
+    }
+}
+
+#[test]
+fn an_any_contract_rule_allows_no_creation() {
+    let rules = lower(&admin_any(), &b(ACCOUNT));
+    let records: Vec<_> = rules.iter().map(|_| empty_record()).collect();
+    assert!(check_auth(&rules, &records, &[create("wasm")], &[1], &[ci()], 500, 0).is_err());
+    assert!(!allows(&rules[1..2], &create(""), &[ci()]));
+}
+
+#[test]
+fn an_any_contract_rule_needs_its_signers() {
+    let mut d = admin_any();
+    d.rules[1].principals = Principals::All(vec![b("ci"), b("ops")]);
+    let rules = lower(&d, &b(ACCOUNT));
+    let ctx = || call("dapp", "play", vec![]);
+    let records: Vec<_> = rules.iter().map(|_| empty_record()).collect();
+    assert!(check_auth(&rules, &records, &[ctx()], &[1], &[ci()], 500, 0).is_err());
+    assert!(check_auth(&rules, &records, &[ctx()], &[1], &[ci(), ops()], 500, 0).is_ok());
+}
+
+#[test]
+fn an_any_contract_rule_listing_functions_keeps_only_the_allowed_ones() {
+    let mut d = admin_any();
+    d.rules[1].functions = Some(vec![b("play"), b("mint"), b("approve_change")]);
+    let rules = lower(&d, &b(ACCOUNT));
+    assert!(functions_eq(&rules[1].functions, &only(&["play"])));
+}
+
+#[test]
+fn a_capped_any_contract_rule_authorizes_only_transfer() {
+    let mut d = admin_any();
+    d.rules[1] = capped_rule(DocRule {
+        scope: Scope::AnyContract,
+        ..doc_rule(None)
+    });
+    let rules = lower(&d, &b(ACCOUNT));
+    assert!(functions_eq(&rules[1].functions, &only(&["transfer"])));
+    let records: Vec<_> = rules.iter().map(|_| empty_record()).collect();
+    assert!(check_auth(&rules, &records, &[transfer(5)], &[1], &[ci()], 500, 0).is_ok());
+    let other = call(
+        "dapp",
+        "transfer",
+        vec![Val::Address(b("a")), Val::Address(b("b")), Val::I128(5)],
+    );
+    assert!(check_auth(&rules, &records, &[other], &[1], &[ci()], 500, 0).is_ok());
+    let mint = token_call("mint", vec![Val::Address(b("a")), Val::I128(5)]);
+    assert!(check_auth(&rules, &records, &[mint], &[1], &[ci()], 500, 0).is_err());
+}
+
+#[test]
+fn existing_scopes_lower_as_before() {
+    let mut d = admin_any();
+    d.rules.push(doc_rule(Some(&["publish"])));
+    let rules = lower(&d, &b(ACCOUNT));
+    assert!(target_eq(&rules[0].target, &Target::Contract(b(ACCOUNT))));
+    assert!(functions_eq(&rules[0].functions, &any_except(&[])));
+    assert!(target_eq(&rules[2].target, &Target::Contract(b(TOKEN))));
+    assert!(functions_eq(&rules[2].functions, &only(&["publish"])));
 }

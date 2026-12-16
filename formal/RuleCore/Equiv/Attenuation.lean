@@ -220,6 +220,10 @@ theorem functions_copy_eq (fs : rule_eval.rule.Functions) :
     rule_eval.rule.functions_copy fs = ok fs := by
   cases fs <;> simp [rule_eval.rule.functions_copy, bytes_list_copy_deref]
 
+theorem target_copy_eq (t : rule_eval.rule.Target) :
+    rule_eval.rule.target_copy t = ok t := by
+  cases t <;> simp [rule_eval.rule.target_copy, bytes_copy_deref, bytes_list_copy_deref]
+
 theorem auth_root_copy_eq (r : Option rule_eval.rule.AuthRoot) :
     rule_eval.rule.auth_root_copy r = ok r := by
   cases r with
@@ -227,7 +231,7 @@ theorem auth_root_copy_eq (r : Option rule_eval.rule.AuthRoot) :
   | some r => simp [rule_eval.rule.auth_root_copy, bytes_copy_deref]
 
 theorem rule_copy_eq (r : rule_eval.rule.Rule) : rule_eval.rule.rule_copy r = ok r := by
-  simp [rule_eval.rule.rule_copy, bytes_copy_deref, functions_copy_eq, conds_copy_deref,
+  simp [rule_eval.rule.rule_copy, target_copy_eq, functions_copy_eq, conds_copy_deref,
     signers_copy_deref, cap_option_copy_eq, auth_root_copy_eq]
 
 /-! ## Removing functions from a rule -/
@@ -470,7 +474,7 @@ theorem rule_without_functions_eq (r : rule_eval.rule.Rule)
       denoteRule r' = (denoteRule r).removeFunctions (functions.val.map denoteBytes) := by
   obtain ⟨fs, hfs, hv⟩ := functions_without_eq r.functions functions h
   refine ⟨{ r with functions := fs }, ?_, ?_⟩
-  · simp [rule_eval.attenuate.rule_without_functions, bytes_copy_deref, hfs, conds_copy_deref,
+  · simp [rule_eval.attenuate.rule_without_functions, target_copy_eq, hfs, conds_copy_deref,
       signers_copy_deref, cap_option_copy_eq, auth_root_copy_eq]
   · simp only [denoteRule, Chain.Rule.removeFunctions, hv]
 
@@ -479,7 +483,7 @@ theorem rule_without_functions_fail {r : rule_eval.rule.Rule}
     (hf : r.functions = .AnyExcept removed)
     (h : Usize.max < removed.val.length + functions.length) :
     rule_eval.attenuate.rule_without_functions r functions = fail .maximumSizeExceeded := by
-  simp [rule_eval.attenuate.rule_without_functions, bytes_copy_deref, hf,
+  simp [rule_eval.attenuate.rule_without_functions, target_copy_eq, hf,
     functions_without_fail functions h]
 
 theorem rule_within_functions_eq (r : rule_eval.rule.Rule)
@@ -488,7 +492,7 @@ theorem rule_within_functions_eq (r : rule_eval.rule.Rule)
       denoteRule r' = (denoteRule r).restrictFunctions (functions.val.map denoteBytes) := by
   obtain ⟨fs, hfs, hv⟩ := functions_within_eq r.functions functions
   refine ⟨{ r with functions := fs }, ?_, ?_⟩
-  · simp [rule_eval.attenuate.rule_within_functions, bytes_copy_deref, hfs, conds_copy_deref,
+  · simp [rule_eval.attenuate.rule_within_functions, target_copy_eq, hfs, conds_copy_deref,
       signers_copy_deref, cap_option_copy_eq, auth_root_copy_eq]
   · simp only [denoteRule, Chain.Rule.restrictFunctions, hv]
 
@@ -547,7 +551,7 @@ theorem rule_without_signers_eq (r : rule_eval.rule.Rule)
       denoteRule r' = (denoteRule r).removeSigners (denoteSigners signers.val) := by
   obtain ⟨ss, hss, hv⟩ := signers_without_eq (alloc.vec.Vec.deref r.signers) signers
   refine ⟨{ r with signers := ss }, ?_, ?_⟩
-  · simp [rule_eval.attenuate.rule_without_signers, bytes_copy_deref, functions_copy_eq,
+  · simp [rule_eval.attenuate.rule_without_signers, target_copy_eq, functions_copy_eq,
       conds_copy_deref, hss, cap_option_copy_eq, auth_root_copy_eq]
   · simp only [denoteRule, Chain.Rule.removeSigners, hv, vec_deref_val,
       denote_filter_signerInList]

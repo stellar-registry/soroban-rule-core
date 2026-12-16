@@ -1,0 +1,291 @@
+{
+  "format": 4,
+  "name": "attenuate-any-except-target",
+  "description": "Attenuation never changes a rule's target: dropping, adding a condition, removing or restricting functions, removing signers, raising the threshold, adding and tightening a cap and lowering the last ledger keep a rule on every contract but a list as it was, so it still refuses the listed contracts.",
+  "rules": [
+    {
+      "contract": {"any_except": ["6163636f756e74"]},
+      "functions": {"any_except": ["6d696e74"]},
+      "conds": [],
+      "signers": [{"delegated": {"address": "6f7073"}}, {"delegated": {"address": "6369"}}],
+      "threshold": 1,
+      "cap": null,
+      "valid_until": null,
+      "generation": null
+    },
+    {
+      "contract": "7661756c74",
+      "functions": {"only": ["6465706f736974"]},
+      "conds": [],
+      "signers": [],
+      "threshold": 0,
+      "cap": null,
+      "valid_until": null,
+      "generation": null
+    }
+  ],
+  "batch": [
+    {"call": {"contract": "64617070", "function": "706c6179", "args": [{"address": "616c696365"}]}},
+    {
+      "call": {
+        "contract": "746f6b656e",
+        "function": "7472616e73666572",
+        "args": [{"address": "616c696365"}, {"address": "626f62"}, {"i128": "5"}]
+      }
+    },
+    {"call": {"contract": "6163636f756e74", "function": "65786563757465", "args": []}},
+    {"call": {"contract": "7661756c74", "function": "6465706f736974", "args": []}}
+  ],
+  "authenticated": [{"delegated": {"address": "6f7073"}}],
+  "expected": {"allows": [true, true, false, true], "allows_all": false},
+  "attenuations": [
+    {
+      "steps": [
+        {
+          "add_cond": {
+            "index": 0,
+            "cond": {"arg_eq": {"index": 0, "value": {"address": "616c696365"}}}
+          }
+        }
+      ],
+      "expected": {
+        "ok": {
+          "rules": [
+            {
+              "contract": {"any_except": ["6163636f756e74"]},
+              "functions": {"any_except": ["6d696e74"]},
+              "conds": [{"arg_eq": {"index": 0, "value": {"address": "616c696365"}}}],
+              "signers": [{"delegated": {"address": "6f7073"}}, {"delegated": {"address": "6369"}}],
+              "threshold": 1,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            },
+            {
+              "contract": "7661756c74",
+              "functions": {"only": ["6465706f736974"]},
+              "conds": [],
+              "signers": [],
+              "threshold": 0,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            }
+          ],
+          "allows": [true, true, false, true],
+          "allows_all": false
+        }
+      }
+    },
+    {
+      "steps": [{"remove_functions": {"index": 0, "functions": ["706c6179"]}}],
+      "expected": {
+        "ok": {
+          "rules": [
+            {
+              "contract": {"any_except": ["6163636f756e74"]},
+              "functions": {"any_except": ["6d696e74", "706c6179"]},
+              "conds": [],
+              "signers": [{"delegated": {"address": "6f7073"}}, {"delegated": {"address": "6369"}}],
+              "threshold": 1,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            },
+            {
+              "contract": "7661756c74",
+              "functions": {"only": ["6465706f736974"]},
+              "conds": [],
+              "signers": [],
+              "threshold": 0,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            }
+          ],
+          "allows": [false, true, false, true],
+          "allows_all": false
+        }
+      }
+    },
+    {
+      "steps": [{"restrict_functions": {"index": 0, "functions": ["7472616e73666572", "6d696e74"]}}],
+      "expected": {
+        "ok": {
+          "rules": [
+            {
+              "contract": {"any_except": ["6163636f756e74"]},
+              "functions": {"only": ["7472616e73666572"]},
+              "conds": [],
+              "signers": [{"delegated": {"address": "6f7073"}}, {"delegated": {"address": "6369"}}],
+              "threshold": 1,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            },
+            {
+              "contract": "7661756c74",
+              "functions": {"only": ["6465706f736974"]},
+              "conds": [],
+              "signers": [],
+              "threshold": 0,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            }
+          ],
+          "allows": [false, true, false, true],
+          "allows_all": false
+        }
+      }
+    },
+    {
+      "steps": [{"remove_signers": {"index": 0, "signers": [{"delegated": {"address": "6369"}}]}}],
+      "expected": {
+        "ok": {
+          "rules": [
+            {
+              "contract": {"any_except": ["6163636f756e74"]},
+              "functions": {"any_except": ["6d696e74"]},
+              "conds": [],
+              "signers": [{"delegated": {"address": "6f7073"}}],
+              "threshold": 1,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            },
+            {
+              "contract": "7661756c74",
+              "functions": {"only": ["6465706f736974"]},
+              "conds": [],
+              "signers": [],
+              "threshold": 0,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            }
+          ],
+          "allows": [true, true, false, true],
+          "allows_all": false
+        }
+      }
+    },
+    {
+      "steps": [{"raise_threshold": {"index": 0, "threshold": 2}}],
+      "expected": {
+        "ok": {
+          "rules": [
+            {
+              "contract": {"any_except": ["6163636f756e74"]},
+              "functions": {"any_except": ["6d696e74"]},
+              "conds": [],
+              "signers": [{"delegated": {"address": "6f7073"}}, {"delegated": {"address": "6369"}}],
+              "threshold": 2,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            },
+            {
+              "contract": "7661756c74",
+              "functions": {"only": ["6465706f736974"]},
+              "conds": [],
+              "signers": [],
+              "threshold": 0,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            }
+          ],
+          "allows": [false, false, false, true],
+          "allows_all": false
+        }
+      }
+    },
+    {
+      "steps": [
+        {"add_cap": {"index": 0, "cap": {"limit": "100", "period": 10, "amount_arg": 2}}},
+        {"lower_cap_limit": {"index": 0, "limit": "50"}}
+      ],
+      "expected": {
+        "ok": {
+          "rules": [
+            {
+              "contract": {"any_except": ["6163636f756e74"]},
+              "functions": {"any_except": ["6d696e74"]},
+              "conds": [],
+              "signers": [{"delegated": {"address": "6f7073"}}, {"delegated": {"address": "6369"}}],
+              "threshold": 1,
+              "cap": {"limit": "50", "period": 10, "amount_arg": 2},
+              "valid_until": null,
+              "generation": null
+            },
+            {
+              "contract": "7661756c74",
+              "functions": {"only": ["6465706f736974"]},
+              "conds": [],
+              "signers": [],
+              "threshold": 0,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            }
+          ],
+          "allows": [true, true, false, true],
+          "allows_all": false
+        }
+      }
+    },
+    {
+      "steps": [{"lower_valid_until": {"index": 0, "valid_until": 10}}],
+      "expected": {
+        "ok": {
+          "rules": [
+            {
+              "contract": {"any_except": ["6163636f756e74"]},
+              "functions": {"any_except": ["6d696e74"]},
+              "conds": [],
+              "signers": [{"delegated": {"address": "6f7073"}}, {"delegated": {"address": "6369"}}],
+              "threshold": 1,
+              "cap": null,
+              "valid_until": 10,
+              "generation": null
+            },
+            {
+              "contract": "7661756c74",
+              "functions": {"only": ["6465706f736974"]},
+              "conds": [],
+              "signers": [],
+              "threshold": 0,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            }
+          ],
+          "allows": [true, true, false, true],
+          "allows_all": false
+        }
+      }
+    },
+    {
+      "steps": [{"drop_rule": {"index": 1}}],
+      "expected": {
+        "ok": {
+          "rules": [
+            {
+              "contract": {"any_except": ["6163636f756e74"]},
+              "functions": {"any_except": ["6d696e74"]},
+              "conds": [],
+              "signers": [{"delegated": {"address": "6f7073"}}, {"delegated": {"address": "6369"}}],
+              "threshold": 1,
+              "cap": null,
+              "valid_until": null,
+              "generation": null
+            }
+          ],
+          "allows": [true, true, false, true],
+          "allows_all": false
+        }
+      }
+    }
+  ]
+}

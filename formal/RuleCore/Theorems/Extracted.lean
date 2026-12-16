@@ -64,10 +64,14 @@ Arguments and byte strings:
   when argument `index` is a `String` starting with the bytes of `prefix`.
 * `bytes_eq_iff`: two byte strings compare equal exactly when they hold the
   same bytes.
-* `rule_allows_call`, `rule_allows_extension_false`,
-  `rule_allows_prefix_false`: a rule allows only calls to exactly its contract
-  and a function its functions match; a call to a proper extension or a proper
-  prefix of its contract id is denied.
+* `rule_allows_call`: a rule allows only calls to a contract its target
+  matches and a function its functions match.
+* `rule_allows_contract`, `rule_allows_extension_false`,
+  `rule_allows_prefix_false`: a rule on one contract allows only calls to
+  exactly that contract; a call to a proper extension or a proper prefix of
+  its id is denied.
+* `rule_allows_excluded_false`: a rule on every contract but a list allows no
+  call to a contract of the list.
 * `functions_match_only_iff`, `functions_match_anyExcept_iff`: a list matches
   exactly one of its functions, a wildcard every function it does not exclude.
 -/
@@ -608,49 +612,77 @@ theorem functions_match_anyExcept_iff (removed : alloc.vec.Vec (alloc.vec.Vec St
   · intro h
     exact congrArg ok (decide_eq_true fun f hm he => h f hm (bytesOf_inj.mp he))
 
-/-- A rule allows only calls to exactly its contract and a function its
-functions match: exactly one of the listed functions, or any function its
+/-- A rule allows only calls to a contract its target matches and a function
+its functions match: exactly one of the listed functions, or any function its
 wildcard does not exclude (`functions_match_only_iff`,
 `functions_match_anyExcept_iff`). -/
 theorem rule_allows_call {r : rule_eval.rule.Rule} {contract function : alloc.vec.Vec Std.U8}
     {args : alloc.vec.Vec rule_eval.val.Val} {authenticated : Slice rule_eval.signer.Signer}
     (h : rule_eval.rule.rule_allows r (.Call contract function args) authenticated = ok true) :
-    contract = r.contract ∧
+    rule_eval.rule.target_match r.target (alloc.vec.Vec.deref contract) = ok true ∧
       rule_eval.rule.functions_match r.functions (alloc.vec.Vec.deref function) = ok true := by
   rw [rule_allows_eq] at h
-  obtain ⟨hc, hf⟩ := Chain.Rule.contract_eq_of_allows (Result.ok_injective h)
-  refine ⟨denoteBytes_injective hc, ?_⟩
-  rw [functions_match_eq, vec_deref_val]
-  exact congrArg ok (decide_eq_true hf)
+  obtain ⟨hc, hf⟩ := Chain.Rule.mem_of_allows (Result.ok_injective h)
+  refine ⟨?_, ?_⟩
+  · rw [target_match_eq, vec_deref_val]
+    exact congrArg ok (decide_eq_true hc)
+  · rw [functions_match_eq, vec_deref_val]
+    exact congrArg ok (decide_eq_true hf)
 
-/-- No prefix match: a call to a proper extension of the rule's contract id is
-denied. -/
-theorem rule_allows_extension_false (r : rule_eval.rule.Rule)
+/-- A rule on one contract allows only calls to exactly that contract. -/
+theorem rule_allows_contract {r : rule_eval.rule.Rule} {c contract function : alloc.vec.Vec Std.U8}
+    {args : alloc.vec.Vec rule_eval.val.Val} {authenticated : Slice rule_eval.signer.Signer}
+    (ht : r.target = .Contract c)
+    (h : rule_eval.rule.rule_allows r (.Call contract function args) authenticated = ok true) :
+    contract = c := by
+  rw [rule_allows_eq] at h
+  have hc := (Chain.Rule.mem_of_allows (Result.ok_injective h)).1
+  simp only [denoteRule, ht, denoteTarget, Chain.Target.mem_contract] at hc
+  exact denoteBytes_injective hc
+
+/-- A rule on every contract but `ex` allows no call to a contract of `ex`,
+whatever the function, arguments and signers. -/
+theorem rule_allows_excluded_false {r : rule_eval.rule.Rule}
+    {ex : alloc.vec.Vec (alloc.vec.Vec Std.U8)} (ht : r.target = .AnyExcept ex)
     {contract function : alloc.vec.Vec Std.U8} {args : alloc.vec.Vec rule_eval.val.Val}
-    {ext : List Std.U8} (hc : contract.val = r.contract.val ++ ext) (hne : ext ≠ [])
+    (hc : contract ∈ ex.val) (authenticated : Slice rule_eval.signer.Signer) :
+    rule_eval.rule.rule_allows r (.Call contract function args) authenticated = ok false := by
+  rw [rule_allows_eq]
+  exact congrArg ok (Chain.Rule.allows_excluded_false (excluded := ex.val.map denoteBytes)
+    (by simp [denoteRule, ht, denoteTarget]) (List.mem_map_of_mem hc) _ _ _)
+
+/-- No prefix match: a call to a proper extension of a rule's one contract is
+denied. -/
+theorem rule_allows_extension_false (r : rule_eval.rule.Rule) {c : alloc.vec.Vec Std.U8}
+    (ht : r.target = .Contract c)
+    {contract function : alloc.vec.Vec Std.U8} {args : alloc.vec.Vec rule_eval.val.Val}
+    {ext : List Std.U8} (hc : contract.val = c.val ++ ext) (hne : ext ≠ [])
     (authenticated : Slice rule_eval.signer.Signer) :
     rule_eval.rule.rule_allows r (.Call contract function args) authenticated = ok false := by
   cases h : rule_eval.rule.rule_allows r (.Call contract function args) authenticated with
   | ret b =>
     cases b
     · rfl
-    · have he := congrArg (fun v : alloc.vec.Vec Std.U8 => v.val.length) (rule_allows_call h).1
+    · have he := congrArg (fun v : alloc.vec.Vec Std.U8 => v.val.length)
+        (rule_allows_contract ht h)
       simp only [hc, List.length_append] at he
       exact absurd (List.length_eq_zero_iff.mp (by omega)) hne
   | vis e k => rw [rule_allows_eq] at h; simp at h
   | div => rw [rule_allows_eq] at h; simp at h
 
-/-- A call to a proper prefix of the rule's contract id is denied. -/
-theorem rule_allows_prefix_false (r : rule_eval.rule.Rule)
+/-- A call to a proper prefix of a rule's one contract is denied. -/
+theorem rule_allows_prefix_false (r : rule_eval.rule.Rule) {c : alloc.vec.Vec Std.U8}
+    (ht : r.target = .Contract c)
     {contract function : alloc.vec.Vec Std.U8} {args : alloc.vec.Vec rule_eval.val.Val}
-    {ext : List Std.U8} (hc : contract.val ++ ext = r.contract.val) (hne : ext ≠ [])
+    {ext : List Std.U8} (hc : contract.val ++ ext = c.val) (hne : ext ≠ [])
     (authenticated : Slice rule_eval.signer.Signer) :
     rule_eval.rule.rule_allows r (.Call contract function args) authenticated = ok false := by
   cases h : rule_eval.rule.rule_allows r (.Call contract function args) authenticated with
   | ret b =>
     cases b
     · rfl
-    · have he := congrArg (fun v : alloc.vec.Vec Std.U8 => v.val.length) (rule_allows_call h).1
+    · have he := congrArg (fun v : alloc.vec.Vec Std.U8 => v.val.length)
+        (rule_allows_contract ht h)
       have hl := congrArg List.length hc
       simp only [List.length_append] at hl he
       exact absurd (List.length_eq_zero_iff.mp (by omega)) hne

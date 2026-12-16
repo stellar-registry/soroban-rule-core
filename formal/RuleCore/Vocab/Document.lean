@@ -22,9 +22,14 @@ document on OpenZeppelin's smart account (`theahaco/stellar-contracts-OZ` at
 authorization. It does not mention the lowering.
 
 * A rule applies to calls to its scope's contract, the account itself for a
-  self-admin scope (OpenZeppelin's `CallContract` context rule type).
+  self-admin scope (OpenZeppelin's `CallContract` context rule type). An
+  any-contract rule applies to calls to every contract except the document's
+  excluded set (`Doc.excluded`): the account, its recovery controller, and its
+  zero-knowledge factor's adapter and pool.
 * Its functions are those it lists, or every function when it lists none
-  (Perch's `FnIn` program leaf, absent when the rule lists none).
+  (Perch's `FnIn` program leaf, absent when the rule lists none). An
+  any-contract rule never covers a guardian approval or a token-admin function
+  (`anyContractExcludedFunctions`), listed or not.
 * A capped rule allows only a `transfer` whose argument 2 is an `i128`:
   OpenZeppelin's spending-limit policy meters exactly those calls and refuses
   every other (`policies/spending_limit.rs`, lines 242–245 and 297–301).
@@ -68,6 +73,10 @@ inductive Scope where
   | contract (address : Bytes)
   /-- Calls to the account itself. -/
   | selfAdmin
+  /-- Calls to every contract except the account and the contracts its
+  recovery configuration names, and to every function except the guardian
+  approvals and token-admin functions. -/
+  | anyContract
   deriving DecidableEq, Repr
 
 /-- Who a document rule authorizes, by the ids of declared signers. -/
@@ -149,6 +158,32 @@ def transfer : Bytes := [116, 114, 97, 110, 115, 102, 101, 114]
 /-- The function name `apply_doc`, as its bytes. -/
 def applyDoc : Bytes := [97, 112, 112, 108, 121, 95, 100, 111, 99]
 
+/-- The function name `submit_guardian`, as its bytes. -/
+def submitGuardian : Bytes := [115, 117, 98, 109, 105, 116, 95, 103, 117, 97, 114, 100, 105, 97, 110]
+
+/-- The function name `approve_change`, as its bytes. -/
+def approveChange : Bytes := [97, 112, 112, 114, 111, 118, 101, 95, 99, 104, 97, 110, 103, 101]
+
+/-- The function name `mint`, as its bytes. -/
+def mint : Bytes := [109, 105, 110, 116]
+
+/-- The function name `clawback`, as its bytes. -/
+def clawback : Bytes := [99, 108, 97, 119, 98, 97, 99, 107]
+
+/-- The function name `set_admin`, as its bytes. -/
+def setAdmin : Bytes := [115, 101, 116, 95, 97, 100, 109, 105, 110]
+
+/-- The function name `set_authorized`, as its bytes. -/
+def setAuthorized : Bytes := [115, 101, 116, 95, 97, 117, 116, 104, 111, 114, 105, 122, 101, 100]
+
+/-- The functions an any-contract rule never covers: the guardian approvals
+`submit_guardian` and `approve_change` (Perch's `GUARDIAN_APPROVAL_FNS`,
+`crates/perch-recovery-interface/src/account.rs`), then the Stellar Asset
+Contract's admin functions `mint`, `clawback`, `set_admin` and `set_authorized`
+(Perch's `TOKEN_ADMIN_FNS`, `crates/perch-smart-account/src/lib.rs`). -/
+def anyContractExcludedFunctions : List Bytes :=
+  [submitGuardian, approveChange, mint, clawback, setAdmin, setAuthorized]
+
 /-- The longest string Perch's `stringIn` compares (`MAX_STR_ARG_LEN` in
 `crates/perch-program/src/leaf.rs`, line 21). -/
 def maxStringLen : Nat := 256
@@ -181,11 +216,27 @@ def Doc.signed (d : Doc) (p : Principals) (auth : List Signer) : Bool :=
 
 /-! ## Meaning without time -/
 
-/-- The contract a rule of scope `s` applies to on the account `acct`. -/
-def Scope.contractOn (s : Scope) (acct : Bytes) : Bytes :=
+/-- The excluded set of the admin document `admin` on `acct`: the account,
+its recovery controller, and its zero-knowledge factor's adapter and pool. An
+any-contract rule applies to no contract of it, and a scoped document issued
+under `admin` names none. -/
+def Doc.excluded (admin : Doc) (acct : Bytes) : List Bytes :=
+  acct ::
+    match admin.recovery with
+    | none => []
+    | some rc =>
+      rc.controller ::
+        match rc.zk with
+        | none => []
+        | some z => [z.adapter, z.pool]
+
+/-- The contracts a rule of scope `s` applies to on the account `acct` whose
+document's excluded set is `ex`. -/
+def Scope.targetOn (s : Scope) (acct : Bytes) (ex : List Bytes) : Target :=
   match s with
-  | .contract a => a
-  | .selfAdmin => acct
+  | .contract a => .contract a
+  | .selfAdmin => .contract acct
+  | .anyContract => .anyExcept ex
 
 /-- Whether predicate `p` holds of an argument, `none` when the call has no
 argument at its index. -/
@@ -202,9 +253,14 @@ def Pred.holds (acct : Bytes) : Pred → Option Val → Bool
     | _ => false
   | .u32Eq v, arg => decide (arg = some (.other (u32Xdr v)))
 
-/-- Whether rule `r` covers a call to `function` of `contract`. -/
-def Rule.covers (r : Rule) (acct contract function : Bytes) : Bool :=
-  decide (contract = r.scope.contractOn acct) &&
+/-- Whether rule `r` covers a call to `function` of `contract`, on the account
+`acct` whose document's excluded set is `ex`. -/
+def Rule.covers (r : Rule) (acct : Bytes) (ex : List Bytes) (contract function : Bytes) :
+    Bool :=
+  decide (contract ∈ r.scope.targetOn acct ex) &&
+    (match r.scope with
+      | .anyContract => decide (function ∉ anyContractExcludedFunctions)
+      | _ => true) &&
     (match r.functions with
       | none => true
       | some fs => decide (function ∈ fs)) &&
@@ -229,7 +285,8 @@ def Doc.ruleAllows (d : Doc) (acct : Bytes) (r : Rule) (c : Context) (auth : Lis
     Bool :=
   match c with
   | .call contract function args =>
-    r.covers acct contract function && r.argsHold acct args && d.signed r.principals auth
+    r.covers acct (d.excluded acct) contract function && r.argsHold acct args &&
+      d.signed r.principals auth
   | .create _ => false
 
 /-- Whether some rule of `d` allows `c` under `auth`. -/
@@ -244,6 +301,7 @@ def Rule.effectiveRoot (r : Rule) : Option Chain.AuthRoot :=
   match r.scope with
   | .contract _ => r.authRoot
   | .selfAdmin => none
+  | .anyContract => r.authRoot
 
 def Rule.rootMatches (r : Rule) (root : Option Context) : Bool :=
   match r.effectiveRoot with
