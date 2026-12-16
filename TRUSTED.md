@@ -95,7 +95,7 @@ each is trusted to match the Rust item.
 | `u32 as usize` | `UScalar.cast` | The same value. Lossless because `usize` has at least 32 bits. Widens indices (an authorization's choices, a cap's `amount_arg` and the budget's node and parent indices included), in `signers_met` the threshold, and `u32::MAX` into `MAX_NODES` and in the lowering's `threshold_of`. |
 | `u32 as u8`, `usize as u32` | `UScalar.cast` | The value modulo `2^8` or `2^32`. The lowering casts only a `u32` below 256 and a signer count of at most `u32::MAX`, so no value changes. |
 | `/` and `%` on `u32` | `UScalar.div`, `UScalar.rem` | The quotient and the remainder, `fail` on a zero divisor. `u32_xdr` divides and takes remainders by the constants 16,777,216, 65,536 and 256. |
-| `[u8; N]` and `[Vec<u8>; 1]` literals, and their coercion to slices | `Array.make`, `Array.to_slice` | An array of the listed elements, and the slice of the same list. The lowering builds the names `transfer` and `apply_doc`, a `u32`'s XDR and the recovery rule's function list from them. |
+| `[u8; N]` and `[Vec<u8>; 1]` literals, and their coercion to slices | `Array.make`, `Array.to_slice` | An array of the listed elements, and the slice of the same list. The lowering builds the names `transfer` and `apply_doc`, the names an any-contract rule never matches, a `u32`'s XDR and the recovery rule's function list from them. |
 | `i128::MAX` | `core.num.I128.MAX` | `2^127 - 1`. The lowering's amount condition bounds argument 2 by it. |
 | `u32::MAX` | `core.num.U32.MAX` | `2^32 - 1`. |
 | `i += 1`, `count += 1` and `step += 1` on `usize` | `+` on `Usize` | Checked addition: `fail` on overflow. |
@@ -138,14 +138,16 @@ structural:
 
 - a byte string is the same bytes;
 - an integer is its bit vector;
-- each enum constructor maps to the constructor of the same name, so `Signer::Delegated` is `Signer.delegated` and `Signer::External` is `Signer.external`, `Val::String` is `Val.string`, `Cond::ArgIn` and `Cond::ArgStrPrefix` are `Cond.argIn` and `Cond.argStrPrefix`, `Functions::AnyExcept` and `Functions::Only` are `Functions.anyExcept` and `Functions.only`, and each `AttenuationError` is the error of the same name;
+- each enum constructor maps to the constructor of the same name, so `Signer::Delegated` is `Signer.delegated` and `Signer::External` is `Signer.external`, `Val::String` is `Val.string`, `Cond::ArgIn` and `Cond::ArgStrPrefix` are `Cond.argIn` and `Cond.argStrPrefix`, `Target::Contract` and `Target::AnyExcept` are `Target.contract` and `Target.anyExcept`, `Functions::AnyExcept` and `Functions::Only` are `Functions.anyExcept` and `Functions.only`, and each `AttenuationError` is the error of the same name;
 - each struct field maps to the field of the same name, so a rule's `threshold` is the same `u32`, a `Cap`'s `limit` the same `i128` and its `amount_arg` the chain cap's `amountArg`, a rule's optional cap the optional denoted cap, and its optional `valid_until` and `generation` the chain rule's optional `validUntil` (`u32`) and `generation` (`u64`);
 - a slice or vector maps to the list of its elements' denotations, so the authenticated signers are the list of their denotations.
 
 The chain vocabulary gives a cap its meaning (`Chain.Cap.denote`): its
 parameters are the cap model's `⟨limit, period⟩`, the limit read as a signed
 integer, and the amount a call spends is its argument at `amountArg` when that
-argument is an `i128`. It gives a rule's functions their meaning
+argument is an `i128`. It gives a rule's target its meaning (`Target.Mem`):
+`contract` matches that one contract, and `anyExcept` every contract it does
+not list. It gives a rule's functions their meaning
 (`Functions.Mem`): a list matches the functions it lists, and `anyExcept`
 every function it does not list. It reads a rule's last ledger and
 generation, and an authorization's ledger and generation, as natural numbers.
