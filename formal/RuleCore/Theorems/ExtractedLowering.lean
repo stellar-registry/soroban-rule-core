@@ -25,6 +25,14 @@ Compile soundness:
 
 Exclusion and generation:
 
+* `lower_get`: the rule the translated `lower` returns at a document rule's
+  index is that rule's lowering;
+* `lower_anyContract_excluded`, `lower_anyContract_function`: the rule the
+  translated `lower` returns for an any-contract document rule allows no call
+  to a contract the translated `recovery_contracts` gives, and no call to a
+  function the translated `any_contract_excluded_functions` lists;
+* `lower_scoped_anyContract`: the translated `lower_scoped` accepts no
+  document with an any-contract rule;
 * `lower_scoped_allows_excluded`, `derives_allows_excluded`: no rule set the
   translated `lower_scoped` returns, nor any rule set the translated steps
   derive from it, allows a call to the account or to a contract of the
@@ -148,6 +156,81 @@ theorem lower_scoped_model {doc : rule_eval.document.Doc} {account : Slice Std.U
   obtain ⟨res, h', hd⟩ := lower_scoped_eq doc account ex gen hroom
   obtain rfl := Result.ok_injective (h.symm.trans h')
   exact hd.symm
+
+/-- The rule the translated `lower` returns at the index of a document rule is
+that document rule's lowering. -/
+theorem lower_get {doc : rule_eval.document.Doc} {account : Slice Std.U8}
+    (hroom : LowerRoom doc) {out : alloc.vec.Vec rule_eval.rule.Rule}
+    (h : rule_eval.lowering.lower doc account = ok out) {i : Nat}
+    {r : rule_eval.document.DocRule} (hr : doc.rules.val[i]? = some r) :
+    ∃ rule, out.val[i]? = some rule ∧
+      denoteRule rule = (denoteDoc doc).lowerRule (bytesOf account.val) none (denoteDocRule r) := by
+  obtain ⟨out', h', hd⟩ := lower_eq doc account hroom
+  obtain rfl := Result.ok_injective (h.symm.trans h')
+  have hi : i < doc.rules.val.length := (List.getElem?_eq_some_iff.mp hr).1
+  have hg := congrArg (·[i]?) hd
+  simp only [denoteRules, List.getElem?_map, Document.Doc.lower, Document.Doc.lowerRules,
+    denoteDoc] at hg
+  rw [List.getElem?_append_left (by simpa using hi), List.getElem?_map, List.getElem?_map,
+    hr] at hg
+  cases ho : out.val[i]? with
+  | none => rw [ho] at hg; cases hg
+  | some rule => rw [ho] at hg; exact ⟨rule, rfl, Option.some.inj hg⟩
+
+/-- The rule the translated `lower` returns for an any-contract document rule
+allows no call to a contract the translated `recovery_contracts` gives (the
+recovery controller, its zero-knowledge adapter and pool), whatever the
+function, arguments and signers. -/
+theorem lower_anyContract_excluded {doc : rule_eval.document.Doc} {account : Slice Std.U8}
+    (hroom : LowerRoom doc) {out : alloc.vec.Vec rule_eval.rule.Rule}
+    (h : rule_eval.lowering.lower doc account = ok out) {i : Nat}
+    {r : rule_eval.document.DocRule} (hr : doc.rules.val[i]? = some r)
+    (hs : r.scope = .AnyContract) {ex : alloc.vec.Vec (alloc.vec.Vec Std.U8)}
+    (hex : rule_eval.scoped.recovery_contracts doc = ok ex) {contract : alloc.vec.Vec Std.U8}
+    (hc : contract ∈ ex.val) (function : alloc.vec.Vec Std.U8)
+    (args : alloc.vec.Vec rule_eval.val.Val) (authenticated : Slice rule_eval.signer.Signer) :
+    ∃ rule, out.val[i]? = some rule ∧
+      rule_eval.rule.rule_allows rule (.Call contract function args) authenticated = ok false := by
+  obtain ⟨rule, hget, hden⟩ := lower_get hroom h hr
+  refine ⟨rule, hget, ?_⟩
+  obtain ⟨ex', hex', hexd⟩ := recovery_contracts_eq doc
+  obtain rfl := Result.ok_injective (hex.symm.trans hex')
+  rw [rule_allows_eq, hden]
+  exact congrArg ok (Document.Doc.lowerRule_anyContract_excluded
+    (by simp [denoteDocRule, hs, denoteScope]) _ _ (hexd ▸ List.mem_map_of_mem hc) _ _ _)
+
+/-- The rule the translated `lower` returns for an any-contract document rule
+allows no call to a function the translated `any_contract_excluded_functions`
+lists (the guardian approvals and the token-admin functions), on any
+contract, whether the document rule lists it or not. -/
+theorem lower_anyContract_function {doc : rule_eval.document.Doc} {account : Slice Std.U8}
+    (hroom : LowerRoom doc) {out : alloc.vec.Vec rule_eval.rule.Rule}
+    (h : rule_eval.lowering.lower doc account = ok out) {i : Nat}
+    {r : rule_eval.document.DocRule} (hr : doc.rules.val[i]? = some r)
+    (hs : r.scope = .AnyContract) {fs : alloc.vec.Vec (alloc.vec.Vec Std.U8)}
+    (hfs : rule_eval.lowering.any_contract_excluded_functions = ok fs)
+    (contract : alloc.vec.Vec Std.U8) {function : alloc.vec.Vec Std.U8} (hf : function ∈ fs.val)
+    (args : alloc.vec.Vec rule_eval.val.Val) (authenticated : Slice rule_eval.signer.Signer) :
+    ∃ rule, out.val[i]? = some rule ∧
+      rule_eval.rule.rule_allows rule (.Call contract function args) authenticated = ok false := by
+  obtain ⟨rule, hget, hden⟩ := lower_get hroom h hr
+  refine ⟨rule, hget, ?_⟩
+  obtain ⟨fs', hfs', hfsd⟩ := any_contract_excluded_functions_eq
+  obtain rfl := Result.ok_injective (hfs.symm.trans hfs')
+  rw [rule_allows_eq, hden]
+  exact congrArg ok (Document.Doc.lowerRule_anyContract_function
+    (by simp [denoteDocRule, hs, denoteScope]) _ _ _ (hfsd ▸ List.mem_map_of_mem hf) _ _)
+
+/-- The translated `lower_scoped` accepts no document with an any-contract
+rule, whatever the excluded set and the generation. -/
+theorem lower_scoped_anyContract {doc : rule_eval.document.Doc} {account : Slice Std.U8}
+    {ex : Slice (alloc.vec.Vec Std.U8)} {gen : Std.U64} (hroom : ∀ r ∈ doc.rules.val, ArgsRoom r)
+    {r : rule_eval.document.DocRule} (hr : r ∈ doc.rules.val) (hs : r.scope = .AnyContract)
+    (out : alloc.vec.Vec rule_eval.rule.Rule) :
+    rule_eval.scoped.lower_scoped doc account ex gen ≠ ok (.Ok out) := fun h =>
+  Document.Doc.lowerScoped_anyContract (r := denoteDocRule r)
+    (by simp only [denoteDoc]; exact List.mem_map_of_mem hr)
+    (by simp [denoteDocRule, hs, denoteScope]) _ _ _ _ (lower_scoped_model hroom h)
 
 /-- Exclusion on the translation: no rule set the translated `lower_scoped`
 returns allows a call to the account or to a contract of the excluded set. -/

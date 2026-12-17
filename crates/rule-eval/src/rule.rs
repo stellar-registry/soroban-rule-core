@@ -7,7 +7,15 @@ use crate::context::Context;
 use crate::signer::{Signer, signers_copy, signers_met};
 use crate::val::{Val, val_copy, val_eq, val_in, vals_copy};
 
-/// The functions a rule matches on its contract.
+/// The contracts a rule matches.
+pub enum Target {
+    /// Only this contract, as its `ScAddress` XDR.
+    Contract(Vec<u8>),
+    /// Every contract except the ones listed, each as its `ScAddress` XDR.
+    AnyExcept(Vec<Vec<u8>>),
+}
+
+/// The functions a rule matches on its contracts.
 pub enum Functions {
     /// Every function except the ones listed. The wildcard, every function
     /// on the contract, lists none; removing functions from a wildcard lists
@@ -52,13 +60,14 @@ pub struct AuthRoot {
     pub function: Vec<u8>,
 }
 
-/// A rule: calls to `contract` whose function is in `functions` and whose
-/// arguments satisfy every condition in `conds`, authorized by at least
-/// `threshold` distinct signers of `signers`, and spending within `cap` when
-/// the rule has one. [`check_auth`](crate::check_auth) also refuses the rule
-/// after its `valid_until` ledger and outside its `generation`.
+/// A rule: calls to a contract `target` matches whose function is in
+/// `functions` and whose arguments satisfy every condition in `conds`,
+/// authorized by at least `threshold` distinct signers of `signers`, and
+/// spending within `cap` when the rule has one.
+/// [`check_auth`](crate::check_auth) also refuses the rule after its
+/// `valid_until` ledger and outside its `generation`.
 pub struct Rule {
-    pub contract: Vec<u8>,
+    pub target: Target,
     pub functions: Functions,
     pub conds: Vec<Cond>,
     /// The signers whose authentication counts towards `threshold`.
@@ -114,6 +123,15 @@ pub fn cond_holds(cond: &Cond, args: &[Val]) -> bool {
     }
 }
 
+/// Whether `target` matches the contract `contract`.
+#[must_use]
+pub fn target_match(target: &Target, contract: &[u8]) -> bool {
+    match target {
+        Target::Contract(c) => bytes_eq(contract, c),
+        Target::AnyExcept(excluded) => !bytes_in(contract, excluded),
+    }
+}
+
 /// Whether `functions` matches the function named `function`.
 #[must_use]
 pub fn functions_match(functions: &Functions, function: &[u8]) -> bool {
@@ -136,10 +154,11 @@ fn conds_hold(conds: &[Cond], args: &[Val]) -> bool {
 }
 
 /// Whether `r` allows `ctx` under the authorization's `authenticated`
-/// signers: it is a call to the rule's contract, the rule's functions match
-/// its function, every condition holds on its arguments, and at least the
-/// rule's threshold of its distinct signers are authenticated. No rule allows
-/// a creation. Root constraints, caps, expiry and generation are not read.
+/// signers: it is a call to a contract the rule's target matches, the rule's
+/// functions match its function, every condition holds on its arguments, and
+/// at least the rule's threshold of its distinct signers are authenticated.
+/// No rule allows a creation, whatever its target. Root constraints, caps,
+/// expiry and generation are not read.
 /// This is local screening, not authorization of an entry. Use
 /// [`rule_allows_in`] for explicit-root screening or [`check_auth`](crate::check_auth)
 /// for the complete batch decision.
@@ -151,7 +170,7 @@ pub fn rule_allows(r: &Rule, ctx: &Context, authenticated: &[Signer]) -> bool {
             function,
             args,
         } => {
-            bytes_eq(contract, &r.contract)
+            target_match(&r.target, contract)
                 && functions_match(&r.functions, function)
                 && conds_hold(&r.conds, args)
                 && signers_met(&r.signers, r.threshold, authenticated)
@@ -228,6 +247,14 @@ pub(crate) fn cond_copy(cond: &Cond) -> Cond {
     }
 }
 
+/// A fresh copy of `target`.
+pub(crate) fn target_copy(target: &Target) -> Target {
+    match target {
+        Target::Contract(c) => Target::Contract(bytes_copy(c)),
+        Target::AnyExcept(excluded) => Target::AnyExcept(bytes_list_copy(excluded)),
+    }
+}
+
 /// A fresh copy of `functions`.
 pub(crate) fn functions_copy(functions: &Functions) -> Functions {
     match functions {
@@ -267,7 +294,7 @@ pub(crate) fn cap_option_copy(limits: &Option<Cap>) -> Option<Cap> {
 /// A fresh copy of `r`.
 pub(crate) fn rule_copy(r: &Rule) -> Rule {
     Rule {
-        contract: bytes_copy(&r.contract),
+        target: target_copy(&r.target),
         functions: functions_copy(&r.functions),
         conds: conds_copy(&r.conds),
         signers: signers_copy(&r.signers),

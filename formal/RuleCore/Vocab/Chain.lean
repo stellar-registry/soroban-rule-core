@@ -7,12 +7,13 @@ import RuleCore.Vocab.Bytes
 The concrete rules installed on chain, and their meaning as generic rules.
 
 A context is a contract call (contract, function, arguments) or a contract
-creation. A rule names one contract, the functions it matches there
+creation. A rule names its target, the contracts it matches (`Target`: one
+contract, or every contract except a list), the functions it matches there
 (`Functions`), conditions on the call's arguments, a list of signers, a
 threshold and, optionally, a spending cap, a last ledger and the generation it
 was issued under. `Rule.denote` gives each rule's meaning as a generic
-`RuleCore.Rule Context Signer`: its scope matches a call to the rule's contract
-and one of its functions, each condition reads the arguments of the call it is
+`RuleCore.Rule Context Signer`: its scope matches a call to a contract of the
+rule's target and one of its functions, each condition reads the arguments of the call it is
 evaluated against, and its signers, threshold, cap, last ledger (a `u32`) and
 generation (a `u64`) are the rule's own, the last two read as natural numbers.
 A creation has no arguments, every scope is false on it, and so no rule allows
@@ -23,8 +24,10 @@ root. `Rule.denote` maps it to the generic root predicate. Local `allows` and
 `allowsAll` ignore it; `allowsIn`, `allowsBatch` and `checkAuth` enforce it.
 The full authorization derives that root from its own contexts' head.
 
-A rule's functions are a list (`only`), or every function except a list
-(`anyExcept`). The wildcard, every function on the contract, is `anyExcept []`
+A rule's target is one contract (`contract`), or every contract except a list
+(`anyExcept`); contracts compare exactly, so a prefix or an extension of an
+excluded contract is not excluded. A rule's functions are a list (`only`), or
+every function except a list (`anyExcept`). The wildcard, every function on the contract, is `anyExcept []`
 (`Functions.any`). Removing functions from a list drops them; removing them
 from `anyExcept removed` adds them to `removed`, so removal never refuses and
 the result matches exactly the functions it matched before but the removed
@@ -144,7 +147,32 @@ def Cond.holds : Cond → List Val → Bool
     | some (.string v) => decide (pre <+: v)
     | _ => false
 
-/-- The functions a rule matches on its contract: every function except the
+/-- The contracts a rule matches: one contract, or every contract except the
+listed ones. -/
+inductive Target where
+  | contract (address : Bytes)
+  | anyExcept (excluded : List Bytes)
+  deriving DecidableEq, Repr
+
+/-- Contract `c` is one `t` matches. -/
+def Target.Mem (t : Target) (c : Bytes) : Prop :=
+  match t with
+  | .contract address => c = address
+  | .anyExcept excluded => c ∉ excluded
+
+instance : Membership Bytes Target := ⟨Target.Mem⟩
+
+@[simp] theorem Target.mem_contract {c address : Bytes} :
+    c ∈ Target.contract address ↔ c = address := Iff.rfl
+
+@[simp] theorem Target.mem_anyExcept {c : Bytes} {excluded : List Bytes} :
+    c ∈ Target.anyExcept excluded ↔ c ∉ excluded := Iff.rfl
+
+instance (c : Bytes) : (t : Target) → Decidable (c ∈ t)
+  | .contract address => inferInstanceAs (Decidable (c = address))
+  | .anyExcept excluded => inferInstanceAs (Decidable (c ∉ excluded))
+
+/-- The functions a rule matches on its contracts: every function except the
 listed ones, or only the listed ones. -/
 inductive Functions where
   | anyExcept (removed : List Bytes)
@@ -221,7 +249,7 @@ def AuthRoot.narrows (child parent : Option AuthRoot) : Bool :=
     | none => false
 
 structure Rule where
-  contract : Bytes
+  target : Target
   functions : Functions
   conds : List Cond
   signers : List Signer
@@ -236,10 +264,10 @@ abbrev RuleSet := List Rule
 
 /-! ## Denotation -/
 
-/-- The contexts a rule's contract and function list match: calls to that
-contract and one of those functions. -/
+/-- The contexts a rule's target and function list match: calls to a contract
+of that target and one of those functions. -/
 def Rule.scope (r : Rule) : Context → Bool
-  | .call contract function _ => decide (contract = r.contract) && decide (function ∈ r.functions)
+  | .call contract function _ => decide (contract ∈ r.target) && decide (function ∈ r.functions)
   | .create _ => false
 
 /-- A condition, read on the arguments of the context it is evaluated against.

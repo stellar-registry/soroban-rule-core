@@ -1,0 +1,35 @@
+{
+  "format": 4,
+  "name": "any-except-nothing-excluded",
+  "description": "A rule on every contract but none allows a call to every contract, and no creation; one excluding only the empty id refuses exactly that id.",
+  "rules": [
+    {
+      "contract": {"any_except": []},
+      "functions": {"any_except": []},
+      "conds": [],
+      "signers": [],
+      "threshold": 0,
+      "cap": null,
+      "valid_until": null,
+      "generation": null
+    },
+    {
+      "contract": {"any_except": [""]},
+      "functions": {"any_except": []},
+      "conds": [],
+      "signers": [],
+      "threshold": 0,
+      "cap": null,
+      "valid_until": null,
+      "generation": null
+    }
+  ],
+  "batch": [
+    {"call": {"contract": "746f6b656e", "function": "7472616e73666572", "args": []}},
+    {"call": {"contract": "", "function": "7472616e73666572", "args": []}},
+    {"create": {"wasm_hash": "746f6b656e"}}
+  ],
+  "authenticated": [],
+  "expected": {"allows": [true, true, false], "allows_all": false},
+  "attenuations": []
+}

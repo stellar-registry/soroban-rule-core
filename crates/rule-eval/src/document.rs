@@ -22,6 +22,15 @@ pub enum Scope {
     Contract(Vec<u8>),
     /// Calls to the account itself.
     SelfAdmin,
+    /// Calls to every contract except the contracts the document's recovery
+    /// configuration names, the account itself included, of every function
+    /// except the guardian approvals and token-admin functions
+    /// ([`any_contract_excluded_functions`](crate::any_contract_excluded_functions)).
+    /// It is a shape of the account's admin rule ([`is_admin_rule`](crate::is_admin_rule)),
+    /// which manages the account and may act on any other contract; a shell
+    /// refuses an any-contract rule that is not an admin rule, since it
+    /// reaches the account.
+    AnyContract,
 }
 
 /// Who a document rule authorizes, by the ids of declared signers.

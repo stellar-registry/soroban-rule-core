@@ -1,0 +1,85 @@
+{
+  "format": 4,
+  "name": "any-except-target",
+  "description": "A rule on every contract but a list allows a call to any other contract, the empty id and ids it was never told about included, and none to a listed one, whatever the function; contracts compare exactly, so a prefix or an extension of a listed id is another contract; its functions and conditions still apply; never a creation.",
+  "rules": [
+    {
+      "contract": {"any_except": ["6163636f756e74", "636f6e74726f6c6c6572"]},
+      "functions": {"any_except": ["6d696e74"]},
+      "conds": [{"arg_eq": {"index": 0, "value": {"address": "616c696365"}}}],
+      "signers": [],
+      "threshold": 0,
+      "cap": null,
+      "valid_until": null,
+      "generation": null
+    }
+  ],
+  "batch": [
+    {
+      "call": {
+        "contract": "746f6b656e",
+        "function": "7472616e73666572",
+        "args": [{"address": "616c696365"}]
+      }
+    },
+    {"call": {"contract": "", "function": "7472616e73666572", "args": [{"address": "616c696365"}]}},
+    {
+      "call": {
+        "contract": "64617070",
+        "function": "706c6179",
+        "args": [{"address": "616c696365"}, {"u64": "1"}]
+      }
+    },
+    {
+      "call": {
+        "contract": "6163636f756e74",
+        "function": "7472616e73666572",
+        "args": [{"address": "616c696365"}]
+      }
+    },
+    {"call": {"contract": "6163636f756e74", "function": "", "args": [{"address": "616c696365"}]}},
+    {
+      "call": {
+        "contract": "636f6e74726f6c6c6572",
+        "function": "617070726f76655f6368616e6765",
+        "args": [{"address": "616c696365"}]
+      }
+    },
+    {
+      "call": {
+        "contract": "6163636f756e",
+        "function": "7472616e73666572",
+        "args": [{"address": "616c696365"}]
+      }
+    },
+    {
+      "call": {
+        "contract": "6163636f756e7473",
+        "function": "7472616e73666572",
+        "args": [{"address": "616c696365"}]
+      }
+    },
+    {
+      "call": {
+        "contract": "746f6b656e",
+        "function": "6d696e74",
+        "args": [{"address": "616c696365"}]
+      }
+    },
+    {
+      "call": {
+        "contract": "746f6b656e",
+        "function": "7472616e73666572",
+        "args": [{"address": "626f62"}]
+      }
+    },
+    {"create": {"wasm_hash": "6163636f756e74"}},
+    {"create": {"wasm_hash": "64617070"}}
+  ],
+  "authenticated": [],
+  "expected": {
+    "allows": [true, true, true, false, false, false, true, true, false, false, false, false],
+    "allows_all": false
+  },
+  "attenuations": []
+}

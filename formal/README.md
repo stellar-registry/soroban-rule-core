@@ -10,8 +10,8 @@ and the theorems relating them. The Lake package is `rule-core`
 | `RuleCore/Vocab/` | The chain vocabulary (contexts, values, conditions, signers, caps, rules, authorizations) and its denotation into the generic model; Perch's documents, their meaning and validity (`Document.lean`), the lowering and scoped documents (`Lowering.lean`), and the account's generation (`Account.lean`). |
 | `RuleCore/Soroban/` | Lean models of Soroban's behaviour at protocol 29: values and their XDR (`Val.lean`), storage as a map (`Storage.lean`), authorization contexts and what `rule-eval` reads of them (`Context.lean`), signed trees, credentials and the host's matching of `require_auth` (`Auth.lean`), and calls, rollback, `require_auth` and `__check_auth` (`Host.lean`). |
 | `RuleCore/Extracted/` | `RuleEval.lean`, the translation of `crates/rule-eval`, the lowering included, that Charon and Aeneas generate. Never edited by hand. |
-| `RuleCore/Equiv/` | Denotations from the translated types to the chain vocabulary, the cap model (`DenoteCap.lean`), the budget model (`DenoteBudget.lean`) and the document vocabulary (`DenoteDocument.lean`), and theorems that the translated functions compute the model's results (`Cap.lean` for the cap check, `Authorize.lean` for `check_auth`, `Budget.lean` for the budget operations, `Lowering.lean` for the lowering). |
-| `RuleCore/Theorems/` | The theorems below, including the Soroban models' theorems (`Soroban.lean`) and the model's theorems carried over to the translation (`Extracted.lean`, `ExtractedCap.lean`, `ExtractedAuthorize.lean`, `ExtractedBudget.lean`, `ExtractedLowering.lean`), the cap theorems (`Cap.lean`), the authorization theorems (`Authorize.lean`), the budget theorems (`Budget.lean`), compile soundness (`Lowering.lean`), scoped documents, the generation and the chain (`Scoped.lean`), and kernel-checked examples of concrete verdicts. |
+| `RuleCore/Equiv/` | Denotations from the translated types to the chain vocabulary, the cap model (`DenoteCap.lean`), the budget model (`DenoteBudget.lean`) and the document vocabulary (`DenoteDocument.lean`), and theorems that the translated functions compute the model's results (`Cap.lean` for the cap check, `Authorize.lean` for `check_auth`, `Budget.lean` for the budget operations, `Lowering.lean` for the lowering, `Admin.lean` for the admin checks). |
+| `RuleCore/Theorems/` | The theorems below, including the Soroban models' theorems (`Soroban.lean`) and the model's theorems carried over to the translation (`Extracted.lean`, `ExtractedCap.lean`, `ExtractedAuthorize.lean`, `ExtractedBudget.lean`, `ExtractedLowering.lean`, `ExtractedAdmin.lean`), the cap theorems (`Cap.lean`), the authorization theorems (`Authorize.lean`), the budget theorems (`Budget.lean`), compile soundness (`Lowering.lean`), the admin rule (`Admin.lean`), scoped documents, the generation and the chain (`Scoped.lean`), and kernel-checked examples of concrete verdicts. |
 | `RuleCore/Axioms.lean` | The axioms each theorem depends on, pinned under `#guard_msgs`. |
 
 ## Root-aware authorization
@@ -181,10 +181,13 @@ Rust evaluator implements:
   it as the cap model's `⟨limit.toInt, period.toNat⟩`, `Cap.amount` reads a
   call's argument at `amountArg` when it is an `i128`, and `Cap.valid` is
   `Params.valid` of its parameters.
-* `Rule` is `{ contract, functions, conds, signers, threshold, cap,
+* `Target` is `contract c`, one contract, or `anyExcept cs`, every contract
+  but those listed; `c ∈ t` reads it as a set of contracts.
+* `Rule` is `{ target, functions, conds, signers, threshold, cap,
   validUntil, generation }`, the last two an optional `UInt32` and `UInt64`,
   and `RuleSet` is `List Rule`. A rule whose functions are the empty list
-  allows nothing; the wildcard allows every function of its contract.
+  allows nothing; the wildcard allows every function of every contract of its
+  target.
 * `RuleSet.allows rs c auth` and `RuleSet.allowsAll rs cs auth` take the
   authenticated signers `auth`.
 * `RuleSet.dropRule i`, `RuleSet.addCond i cond`,
@@ -202,7 +205,7 @@ Rust evaluator implements:
   evaluator, read as list positions and counts through `toNat`.
 
 `Rule.denote` gives each rule's meaning as a generic `Rule Context`: its scope
-matches a call to the rule's contract and one of its functions, and each
+matches a call to a contract of the rule's target and one of its functions, and each
 condition reads the arguments of the call it is evaluated against. Every scope
 and every condition is false on a creation. `allows`, `allowsAll` and
 `narrower` on chain rule sets are the generic ones on the denotation, and
@@ -269,8 +272,8 @@ the denotations:
 * `allows_all_eq`: `allows_all rules cs authenticated = ok ((denoteRules rules).allowsAll (cs.map denoteContext) (denoteSigners authenticated))`.
 * `signers_met_eq`, `signed_count_eq`: the signer requirement and the count of
   distinct authenticated rule signers are the model's.
-* `functions_match_eq`, `val_in_eq`, `bytes_starts_with_eq`: a rule's
-  functions, `ArgIn`'s membership and `ArgStrPrefix`'s prefix test are the
+* `target_match_eq`, `functions_match_eq`, `val_in_eq`, `bytes_starts_with_eq`:
+  a rule's target, its functions, `ArgIn`'s membership and `ArgStrPrefix`'s prefix test are the
   model's.
 * `drop_rule_eq`, `restrict_functions_eq`, `remove_signers_eq`,
   `raise_threshold_eq`: the step returns `ok res` with `denoteOutcome res` the
@@ -432,7 +435,10 @@ Perch's lowering reads, in namespace `RuleCore.Document`:
 * a `Doc` is declared signers (`SignerDecl`, an id and a chain signer), rules
   and an optional `Recovery` (a controller and an optional `ZkFactor` of an
   adapter and a pool);
-* a `Rule` has a `Scope` (`contract a` or `selfAdmin`), `Principals` (`all ids`
+* a `Rule` has a `Scope` (`contract a`, `selfAdmin` or `anyContract`, every
+  contract but those the recovery configuration names (`Doc.recoveryContracts`),
+  the account included, and every function but
+  `anyContractExcludedFunctions`), `Principals` (`all ids`
   or `threshold ids m`), optional functions, optional argument constraints
   (`ArgConstraint`, an index and a `Pred`: `isSelf`, `addressEq`, `stringIn`,
   `stringPrefix`, `u32Eq`), an optional not-after ledger and an optional `Cap`
@@ -450,19 +456,25 @@ document's rules then the recovery rule when it configures recovery, and
 (`Doc.validates`, `Doc.signerChosen`, `Doc.charge`), with `ctl` the recovery
 controller's check and `issued` the generation of a scoped document; it returns
 the records or `none`. `Doc.Valid` is what the theorems take of a document.
+`Rule.isAdmin` is whether a rule is an admin rule: a constraint-free `all` rule
+naming an id, scoped to the account itself or to every contract.
 
 `RuleCore/Vocab/Lowering.lean` is the lowering: `Doc.lowerRule`, `Doc.lowerRules`,
 `recoveryRule`, `Doc.lower`, `Doc.excluded` and `Doc.lowerScoped`, with
-`applyDocCheck` the controller's check as the recovery rule reads it.
+`applyDocCheck` the controller's check as the recovery rule reads it, and
+`managesAccount`, whether a lowered rule lets its signers manage the account
+with nothing else asked of them.
 `RuleCore/Vocab/Account.lean` models the account's generation: `Account`,
 `Event` (`applyDoc`, `completeRecovery`), `Account.step`, `Account.run`,
 `Account.completions`, `Account.issue` and `Account.adminRules`.
 
 `RuleCore/Equiv/DenoteDocument.lean` maps the translated document types
 constructor for constructor and field for field; every denotation is
-injective. `lower_eq`, `lower_scoped_eq` and `excluded_eq` prove that the
-translated lowering returns `ok` of the model's, under the stated rule
-`LowerRoom`.
+injective. `lower_eq`, `lower_scoped_eq`, `excluded_eq` and
+`recovery_contracts_eq` prove that the translated lowering returns `ok` of the
+model's, under the stated rule `LowerRoom`, and `is_admin_rule_eq` and
+`manages_account_eq` (`RuleCore/Equiv/Admin.lean`) that the translated admin
+checks return `ok` of `Rule.isAdmin` and `managesAccount`.
 
 ## The Soroban models
 
@@ -584,7 +596,8 @@ Chain vocabulary (`RuleCore.Chain`):
 | `RuleSet.checkAuth_validUntil`, `RuleSet.checkAuth_generation`, `RuleSet.checkAuth_not_chosen_of_stale`, `RuleSet.checkAuth_contexts_nil_of_stale`, `RuleSet.checkAuth_signers`, `RuleSet.attenuate_generation`, `RuleSet.attenuateAll_generation`, `RuleSet.attenuateAll_generation_eq` | The expiry, generation and signer theorems, and generation preservation, on chain rule sets. |
 | `RuleCore.Bytes.eq_iff` | Two byte strings are equal iff they have the same length and the same byte at every index. |
 | `RuleCore.Bytes.append_ne_self` | A byte string is not equal to itself extended by a non-empty suffix. |
-| `Rule.contract_eq_of_allows` | A rule allows a call only if the call's contract equals the rule's contract and its function is in the rule's function list. |
+| `Rule.contract_eq_of_allows` | A rule on one contract allows a call only if the call's contract equals it and its function is in the rule's function list. |
+| `Rule.mem_of_allows`, `Rule.allows_excluded_false`, `Target.mem_contract`, `Target.mem_anyExcept` | A rule allows a call only to a contract of its target; a rule on every contract but a list allows no call to a contract of the list. |
 | `Rule.allows_extension_false`, `Rule.allows_prefix_false` | A call to a proper extension or a proper prefix of the rule's contract id is denied. |
 | `Rule.allows_call_iff`, `Rule.allows_iff`, `RuleSet.allows_iff`, `RuleSet.allowsAll_iff`, `Rule.signed_iff` | Each verdict stated in the vocabulary's terms. |
 | `Rule.mem_present` | A rule signer counts only when exactly that signer is authenticated. |
@@ -659,7 +672,8 @@ of the rules of `rs'`; `Derives root rs` is zero or more steps.
 | `cond_holds_argIn_iff`, `cond_holds_argStrPrefix_iff` | `ArgIn` holds exactly when `ArgEq` holds for one of its values; `ArgStrPrefix` exactly when the argument is a `String` starting with the prefix. |
 | `cond_holds_argEq_iff`, `cond_holds_argEq_kind`, `cond_holds_argEq_false_of_kind_ne` | `ArgEq index v` holds exactly when argument `index` exists and is `v`, so only for an argument of `v`'s constructor. |
 | `bytes_eq_iff` | Two byte strings compare equal exactly when they hold the same bytes. |
-| `rule_allows_call`, `functions_match_only_iff`, `functions_match_anyExcept_iff` | A rule allows a call only if the call's contract is the rule's contract and its functions match its function: exactly one listed function, or for a wildcard any function it does not exclude. |
+| `rule_allows_call`, `rule_allows_contract`, `functions_match_only_iff`, `functions_match_anyExcept_iff` | A rule allows a call only if its target matches the call's contract (for a rule on one contract, the call's contract is that one) and its functions match its function: exactly one listed function, or for a wildcard any function it does not exclude. |
+| `rule_allows_excluded_false` | A rule on every contract but a list allows no call to a contract of the list. |
 | `rule_allows_extension_false`, `rule_allows_prefix_false` | A call to a proper extension or a proper prefix of the rule's contract id is denied. |
 | `signer_eq_iff`, `signer_eq_delegated_external` | `signer_eq a b` returns `ok true` exactly when `a = b`; a `Delegated` signer never equals an `External` one, whatever their bytes. |
 | `allows_of_subset`, `allows_all_of_subset`, `denoteSigners_subset` | Authenticating more signers never turns an allow into a refusal. |
@@ -744,7 +758,7 @@ successful spend.
 | `budget_spend_overdrawn`, `budget_spend_accepts_iff` | An `Overdrawn` refusal names the first node on the chain that cannot take the amount; on a well-formed tree a spend of a non-negative amount at an existing node succeeds exactly when every node on its chain can take it. |
 | `budget_delegate_appends`, `budget_refill_raises` | What a successful translated delegation appends and refill raises. |
 
-Documents (`RuleCore.Document`, `Theorems/Lowering.lean` and `Theorems/Scoped.lean`):
+Documents (`RuleCore.Document`, `Theorems/Lowering.lean`, `Theorems/Admin.lean` and `Theorems/Scoped.lean`):
 
 | Theorem | Statement |
 | --- | --- |
@@ -754,19 +768,29 @@ Documents (`RuleCore.Document`, `Theorems/Lowering.lean` and `Theorems/Scoped.le
 | `Doc.lower_checkAuth`, `Doc.checkAuth_lowerAll`, `Doc.lower_checkAuth_of_recovery_none` | On every authorization the lowering accepts exactly when the document accepts, with the recovery controller's check read as `applyDocCheck`, and returns the same records. |
 | `Doc.checkAuth_mono`, `Doc.lower_checkAuth_of_check`, `Doc.checkAuth_of_recovery_none` | The document's acceptance grows with the controller's check, so whatever it accepts under a check allowing only `apply_doc`, the lowering accepts; without recovery the check is not read. |
 | `Doc.checkChoice_lower`, `Doc.signerChosen_lower`, `Doc.charge_lower`, `Doc.foldlM_charge_lower`, `Doc.checkAuth_eq_some_iff` | Pass by pass, the lowered rules' `check_auth` and the document's check agree. |
-| `Rule.mem_lowerFunctions`, `Rule.covers_iff`, `Pred.lower_holds`, `amountCond_holds`, `Rule.lowerConds_all`, `Rule.signed_lowerRule` | The lowered functions, conditions and signer requirement are the document rule's. |
+| `Rule.mem_lowerFunctions`, `Rule.mem_listedFunctions`, `Rule.covers_iff`, `Pred.lower_holds`, `amountCond_holds`, `Rule.lowerConds_all`, `Rule.signed_lowerRule` | The lowered functions, conditions and signer requirement are the document rule's. |
 | `Doc.lowerScoped_eq_ok`, `Doc.lowerScoped_allows`, `Doc.lowerScoped_checkAuth` | An accepted scoped lowering is the document's rules lowered with the generation, and allows and accepts exactly what the scoped document does in that generation. |
+| `Doc.lowerRule_anyContract_target`, `Doc.lowerRule_anyContract_excluded`, `Doc.lowerRule_anyContract_account`, `Doc.lowerRule_anyContract_function`, `Doc.excluded_eq_cons` | An any-contract rule lowers to every contract but those the recovery configuration names, the account included unless the configuration names it; the rule it lowers to allows no call to a contract the configuration names, and no call to a guardian approval or token-admin function on any contract. The excluded set is the account and those contracts. |
+| `Rule.isAdmin_iff`, `managesAccount_iff`, `managesAccount_allows` | What an admin rule is and what it is for a lowered rule to manage the account; on the account, such a rule allows every call outside `anyContractExcludedFunctions` exactly when its signers authorize. |
+| `Doc.lowerRule_managesAccount`, `Doc.lower_adminSurvives`, `Doc.adminSurvives_anyContract_only` | An admin rule of either shape whose principals name a declared signer lowers to a rule that manages the account, unless it is an any-contract rule and the recovery configuration names the account; admin survives with only the merged rule. |
+| `Doc.adminRule_allows`, `Doc.lower_allows_adminRule`, `applyDoc_not_mem_excludedFunctions` | An admin rule lets its signers make every call to the account outside `anyContractExcludedFunctions`, `apply_doc` included, in the document's meaning and through the lowering. |
+| `Doc.lowerRule_allows_account`, `Doc.lowerRules_allows_account` | Only a self-admin rule, an any-contract rule or a contract rule on the account lowers to a rule that allows a call to the account; with every any-contract rule an admin rule, only admin rules, self-admin rules and contract rules on the account reach it. |
+| `Doc.lowerScoped_anyContract` | The scoped lowering refuses a document with an any-contract rule. |
 | `Doc.lowerScoped_contract`, `Doc.lowerScoped_allows_excluded`, `Doc.lowerScoped_attenuateAll_excluded`, `Doc.mem_excluded` | No scoped rule, nor any rule set attenuated from scoped rules, allows a call to the account or to a contract of the excluded set, which holds the account, the controller, the adapter and the pool. |
 | `Doc.lowerScoped_generation`, `Doc.lower_generation`, `RuleSet.checkAuth_generation_none` | Scoped rules carry their generation, admin rules none, and rules without one authorize the same in every generation. |
 | `Account.run_address`, `Account.run_generation`, `Account.issued_stale`, `Account.adminRules_checkAuth_generation` | A run advances the generation by exactly the recoveries it completes; after one, a grant attenuated from an earlier scoped document accepts only the empty batch, and the admin rules authorize as before. |
 | `Account.chain`, `Account.chain_trace`, `Account.chain_after_recovery` | The containment chain: what a grant accepts is allowed by its scoped document, touches no excluded contract and is in the issue's generation; the grant's runs are the scoped rules' runs; a completed recovery ends the grant. |
 
-The lowering on the translation (`RuleCore.Extracted`, `Theorems/ExtractedLowering.lean`):
+The lowering on the translation (`RuleCore.Extracted`, `Theorems/ExtractedLowering.lean` and `Theorems/ExtractedAdmin.lean`):
 
 | Theorem | Statement |
 | --- | --- |
 | `lower_allows`, `lower_allows_of_recovery_none`, `lower_check_auth` | The translated `allows` and `check_auth` on the rules the translated `lower` returns give the document's verdicts, with the same records. |
 | `lower_scoped_allows`, `lower_scoped_check_auth`, `lower_scoped_model` | The same for a scoped document the translated `lower_scoped` accepts. |
+| `lower_get`, `lower_anyContract_excluded`, `lower_anyContract_function` | The rule the translated `lower` returns for an any-contract rule allows no call to a contract the translated `recovery_contracts` gives, and none to a function the translated `any_contract_excluded_functions` lists. |
+| `lower_manages_account` | Admin survives on the translation: the rule the translated `lower` returns for a rule the translated `is_admin_rule` accepts passes the translated `manages_account`, whichever shape the admin rule has. |
+| `lower_allows_account` | The rule the translated `lower` returns at a document rule's index allows a call to the account only when that rule is a self-admin rule, an any-contract rule or a contract rule on the account. |
+| `lower_scoped_anyContract` | The translated `lower_scoped` accepts no document with an any-contract rule. |
 | `lower_scoped_allows_excluded`, `derives_allows_excluded` | No rule set the translated `lower_scoped` returns, or translated steps derive from it, allows a call to the account or an excluded contract. |
 | `lower_scoped_generation`, `lower_generation` | Scoped rules carry their generation; admin rules carry none. |
 | `chain`, `chain_trace` | The containment chain on the translated `excluded`, `lower_scoped`, attenuation steps and `check_auth`. |

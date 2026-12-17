@@ -100,7 +100,7 @@ range.
 `formal/RuleCore/Vocab/Chain.lean` is the concrete vocabulary:
 
 - a context is a call (contract, function, arguments) or a contract creation;
-- a rule names one contract, a list of functions and conditions on that call's arguments;
+- a rule names one contract, a list of functions and conditions on that call's arguments (from Milestone 4, it may instead target every contract but a list);
 - `argEq index v` holds when argument `index` exists and equals `v`;
 - `argI128AtMost index n` holds when argument `index` exists, is an `i128`, and is at most `n`;
 - values are `i128`, `u64`, `bool`, `bytes`, `address`, `symbol` and `other`, which carries the full XDR;
@@ -217,7 +217,7 @@ read at commit `ddc327eb`) checks signers in two ways:
 OpenZeppelin has more than this model expresses:
 
 - its caller names one rule per context (`context_rule_ids`); here `allows` and `allows_all` accept a context when some rule allows it, and `check_auth` takes one rule per context as OpenZeppelin does ([Milestone 2: caps on rules](#milestone-2-caps-on-rules));
-- a `Default` context type that matches any contract, and contract-creation rules, which have no counterpart here; its `valid_until` expiry is [Milestone 4](#milestone-4-the-rule-model-perch-lowers-to)'s;
+- a `Default` context type that matches any context, whose nearest counterpart here is `Target::AnyExcept`, a rule target on every contract but a list, which unlike `Default` never matches a contract creation; and contract-creation rules, which have no counterpart here; its `valid_until` expiry is [Milestone 4](#milestone-4-the-rule-model-perch-lowers-to)'s;
 - duplicate external signers found through the verifier's canonical key (`batch_canonicalize_key`) when a rule is installed, where here two external signers are the same signer only when their bytes are equal;
 - the `weighted_threshold` policy, which gives signers weights and has no counterpart here, and `spending_limit`, whose counterpart is a rule's cap.
 
@@ -579,10 +579,11 @@ OpenZeppelin's. This milestone models the document, states what it means on
 chain, lowers it in Rust and in Lean, proves the two lowerings equal and the
 lowered rules equal to the document's meaning, defines scoped documents and
 the generation, and proves the containment chain. The code is
-`crates/rule-eval/src/document.rs`, `lowering.rs` and `scoped.rs`; the model
-`formal/RuleCore/Vocab/Document.lean`, `Vocab/Lowering.lean` and
+`crates/rule-eval/src/document.rs`, `lowering.rs`, `scoped.rs` and `admin.rs`;
+the model `formal/RuleCore/Vocab/Document.lean`, `Vocab/Lowering.lean` and
 `Vocab/Account.lean`; the theorems `Theorems/Lowering.lean`,
-`Theorems/Scoped.lean` and, on the translation, `Theorems/ExtractedLowering.lean`.
+`Theorems/Admin.lean`, `Theorems/Scoped.lean` and, on the translation,
+`Theorems/ExtractedLowering.lean` and `Theorems/ExtractedAdmin.lean`.
 
 ### The document
 
@@ -591,7 +592,7 @@ plain data. Its types mirror `perch_ir`'s (`crates/perch-ir/src/doc.rs` of
 `bitswell-hq/stellar-registry__perch` at `dff2a73`) without depending on Perch:
 
 - declared signers, each an id and an OpenZeppelin signer;
-- rules, each with a scope (a contract, or the account itself for `SelfAdmin`), principals (`All` of some ids, or `Threshold` of some ids and `m`), an optional function list, optional argument predicates (`IsSelf`, `AddressEq`, `StringIn`, `StringPrefix`, `U32Eq`), an optional not-after ledger and an optional cap (a limit and a period);
+- rules, each with a scope (a contract, the account itself for `SelfAdmin`, or, for `AnyContract`, every contract but those the recovery configuration names, the account included), principals (`All` of some ids, or `Threshold` of some ids and `m`), an optional function list, optional argument predicates (`IsSelf`, `AddressEq`, `StringIn`, `StringPrefix`, `U32Eq`), an optional not-after ledger and an optional cap (a limit and a period);
 - an optional recovery configuration, reduced to the contracts it names: the controller and, for a zero-knowledge factor, its adapter and pool.
 
 Identifiers are bytes: an address is its `ScAddress` XDR, a key its decoded
@@ -618,7 +619,7 @@ authorization) are written from Perch's specification as Perch and OpenZeppelin
 implement it, at Perch `dff2a73` and `theahaco/stellar-contracts-OZ@33726766`,
 the revision Perch pins, and without reference to the lowering:
 
-- a rule applies to calls to its scope's contract, the account for a self-admin scope (OpenZeppelin's `CallContract` context rule type);
+- a rule applies to calls to its scope's contract, the account for a self-admin scope (OpenZeppelin's `CallContract` context rule type), and for an any-contract scope to calls to every contract but those the document's recovery configuration names (its recovery controller, its zero-knowledge adapter and pool), the account included, and to every function but the guardian approvals (`submit_guardian`, `approve_change`, Perch's `GUARDIAN_APPROVAL_FNS`) and the token-admin functions (`mint`, `clawback`, `set_admin`, `set_authorized`, Perch's `TOKEN_ADMIN_FNS`), which `any_contract_excluded_functions` lists;
 - its functions are those it lists, or every function when it lists none (Perch's `FnIn` leaf, absent for a rule without a function list);
 - a capped rule allows only a `transfer` whose argument 2 is an `i128`: OpenZeppelin's spending-limit policy meters exactly those calls and refuses every other (`policies/spending_limit.rs` lines 242–245 and 297–301);
 - each predicate holds of the argument at its index as Perch's program leaves read it (`crates/perch-program/src/leaf.rs`): `IsSelf` and `AddressEq` an address equal to the account or to the one named, `U32Eq` the `u32` named, given as the `ScVal` XDR of it, `StringIn` a string of at most 256 bytes equal to one of the values, so a longer value never matches, and `StringPrefix` a string that starts with the prefix;
@@ -642,7 +643,8 @@ recovery rule when `d` configures recovery:
 
 | Document | Lowered rule |
 | --- | --- |
-| scope `Contract(a)`, `SelfAdmin` | contract `a`, the account |
+| scope `Contract(a)`, `SelfAdmin` | target `Contract(a)`, `Contract(account)` |
+| scope `AnyContract` | target `AnyExcept(recovery_contracts(d))`, and functions without `any_contract_excluded_functions()`: a function list loses them, the wildcard excludes them |
 | no function list, a function list | the wildcard `AnyExcept([])`, `Only` of the list |
 | a cap | functions `Only(["transfer"])` when the rule's functions cover `transfer` and `Only([])` otherwise; the condition `ArgI128AtMost(2, i128::MAX)`, which holds exactly when argument 2 is an `i128`; the cap `{limit, period, amount_arg: 2}` |
 | `IsSelf`, `AddressEq(a)` at `i` | `ArgEq(i, Address(account))`, `ArgEq(i, Address(a))` |
@@ -667,11 +669,42 @@ generation and run:
 - **Without time or caps** (`Doc.lowerRule_allows`, `Doc.lowerRules_allows`, `Doc.lower_allows`, `Doc.lower_allows_of_recovery_none`): each lowered rule allows exactly what its document rule allows; the admin document's lowering allows what the document allows or what the recovery rule allows (`recoveryRule_allows`), and exactly what the document allows when it configures no recovery.
 - **Through `check_auth`** (`Doc.lower_checkAuth`, `Doc.lower_checkAuth_of_recovery_none`): on every authorization the lowering accepts exactly when the document accepts, with the recovery controller's check read as every call to `apply_doc` (`applyDocCheck`), and returns the same records. A run of authorizations is a sequence of these, so the lowering and the document accept the same runs with the same records.
 - **The over-approximation** (`Doc.checkAuth_mono`, `Doc.lower_checkAuth_of_check`): whatever the document accepts under a controller check that accepts only `apply_doc` calls, the lowering accepts with the same records.
-- **On the translation** (`lower_eq`, `lower_scoped_eq`, `excluded_eq`): the translated functions return `ok` of the model's lowering on every input, so they terminate and never panic, under the stated rule `LowerRoom` ([`TRUSTED.md`](TRUSTED.md#lowerroom)); `Extracted.lower_allows` and `Extracted.lower_check_auth` state the soundness of the translated `lower` followed by the translated `allows` and `check_auth`.
+- **On the translation** (`lower_eq`, `lower_scoped_eq`, `excluded_eq`, `recovery_contracts_eq`): the translated functions return `ok` of the model's lowering on every input, so they terminate and never panic, under the stated rule `LowerRoom` ([`TRUSTED.md`](TRUSTED.md#lowerroom)); `Extracted.lower_allows` and `Extracted.lower_check_auth` state the soundness of the translated `lower` followed by the translated `allows` and `check_auth`.
 
 The statement covers the rule set the lowering returns. That Perch's
 `apply_doc` installs exactly that set, through its reconcile, stays Perch's to
 show, as Perch's own `docs/verification/PLAN.md` records under "Not modeled".
+
+### The admin rule
+
+Perch keeps an admin rule in every account document: a rule whose signers
+manage the account with nothing else asked of them, so the account can never be
+left without one. The admin rule has two shapes, and both count:
+
+- a self-admin rule, which lowers to the account's every function;
+- an any-contract rule, which lowers to every contract except those the
+  recovery configuration names, the account included, and to every function
+  except the guardian approvals and token-admin functions. The account exposes
+  none of those six functions, so on the account it is the self-admin rule
+  ([`TRUSTED.md`](TRUSTED.md#the-account-exposes-none-of-the-excluded-functions)),
+  and one any-contract rule can take the place of the self-admin rule.
+
+`is_admin_rule(r)` says whether a document rule is an admin rule: scoped to the
+account itself or to every contract, with `All` principals naming at least one
+id, and no function list, argument predicates, not-after ledger, cap or root
+constraint. `manages_account(r, account)` says whether a lowered rule manages
+the account: its target holds the account, its functions are the wildcard
+leaving out at most those six functions, it has no condition, cap, last ledger,
+generation or root constraint, and its threshold is its number of signers, at
+least one. A shell keeps an admin rule installed by requiring both, and, since
+an any-contract rule reaches the account, refuses any any-contract rule that
+`is_admin_rule` does not accept. A scoped document never holds one
+([Scoped documents](#scoped-documents)).
+
+- **The two checks** (`Rule.isAdmin_iff`, `managesAccount_iff`, `is_admin_rule_eq`, `manages_account_eq`): the model's checks, field by field, and the translated ones return `ok` of them.
+- **Admin survives** (`Doc.lowerRule_managesAccount`, `Doc.lower_adminSurvives`, `Doc.adminSurvives_anyContract_only`, `Extracted.lower_manages_account`): an admin rule of either shape whose principals name a declared signer lowers to a rule that manages the account, unless it is an any-contract rule and the recovery configuration names the account; so it holds of a document whose only admin rule is an any-contract rule.
+- **What it allows** (`managesAccount_allows`, `Doc.adminRule_allows`, `Doc.lower_allows_adminRule`): on the account, an admin rule allows every call outside the six functions, `apply_doc` included, exactly when its signers authorize.
+- **Who reaches the account** (`Doc.lowerRule_allows_account`, `Doc.lowerRules_allows_account`, `Extracted.lower_allows_account`): only a self-admin rule, an any-contract rule or a contract rule on the account lowers to a rule that allows a call to the account, so when every any-contract rule is an admin rule, only admin rules, self-admin rules and contract rules on the account reach it.
 
 ### Scoped documents
 
@@ -681,7 +714,7 @@ as a grant to an agent or an app. It has the admin document's form and no
 recovery configuration. `lower_scoped(d, account, excluded, generation)` lowers
 it like the admin document, with each rule carrying `generation`, and refuses
 it with `RecoveryConfigured` when it configures recovery and with
-`ExcludedScope` when any rule has a self-admin scope or a contract scope on the
+`ExcludedScope` when any rule has a self-admin or an any-contract scope or a contract scope on the
 account or on a contract of `excluded`. `excluded(admin, account)` is the
 excluded set the admin document gives: the account, its recovery controller,
 and its zero-knowledge factor's adapter and pool.
@@ -692,10 +725,14 @@ controller so that the account can act as a guardian
 (`validate.rs` lines 1016–1035; `docs/recovery/spec.md` D12). A grant needs
 the stricter rule: the account's `execute` calls any contract as the account,
 so a scoped rule on the account would be a universal grant, and the account
-authorizes `apply_doc` through any ordinary rule scoped to it.
+authorizes `apply_doc` through any ordinary rule scoped to it. An any-contract
+rule is the admin rule: it reaches the account and every contract outside the
+recovery configuration, so it belongs to the admin document, and a grant that
+carried one would be a grant on the account and on contracts the owner never
+named.
 
 - **Compile soundness** (`Doc.lowerScoped_allows`, `Doc.lowerScoped_checkAuth`): a scoped document's lowering allows exactly what it allows, and through `check_auth` accepts exactly what it accepts in the generation it was issued under, with the same records.
-- **Exclusion** (`Doc.lowerScoped_contract`, `Doc.lowerScoped_allows_excluded`, `Doc.lowerScoped_attenuateAll_excluded`): every rule a scoped document lowers to applies to a contract that is neither the account nor in the excluded set, so no such rule set allows a call to one under any signers, and neither does any rule set a chain of attenuation steps derives from it.
+- **Exclusion** (`Doc.lowerScoped_anyContract`, `Doc.lowerScoped_contract`, `Doc.lowerScoped_allows_excluded`, `Doc.lowerScoped_attenuateAll_excluded`): a scoped document has no any-contract rule, and every rule it lowers to applies to one contract, which is neither the account nor in the excluded set, so no such rule set allows a call to one under any signers, and neither does any rule set a chain of attenuation steps derives from it.
 
 ### The generation
 

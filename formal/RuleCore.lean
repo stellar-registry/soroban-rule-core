@@ -25,6 +25,7 @@ import RuleCore.Equiv.DenoteBudget
 import RuleCore.Equiv.Budget
 import RuleCore.Equiv.DenoteDocument
 import RuleCore.Equiv.Lowering
+import RuleCore.Equiv.Admin
 import RuleCore.Theorems.RuleSet
 import RuleCore.Theorems.Attenuation
 import RuleCore.Theorems.Bytes
@@ -39,7 +40,9 @@ import RuleCore.Theorems.Budget
 import RuleCore.Theorems.ExtractedBudget
 import RuleCore.Theorems.Lowering
 import RuleCore.Theorems.Scoped
+import RuleCore.Theorems.Admin
 import RuleCore.Theorems.ExtractedLowering
+import RuleCore.Theorems.ExtractedAdmin
 import RuleCore.Theorems.Soroban
 
 import RuleCore.Theorems.AuthRoot

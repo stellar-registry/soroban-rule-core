@@ -100,6 +100,7 @@ pub struct JsonDocRule {
 pub enum JsonScope {
     Contract(String),
     SelfAdmin,
+    AnyContract,
 }
 
 #[derive(Deserialize)]
@@ -227,6 +228,7 @@ fn decode_doc_rule(r: &JsonDocRule) -> Result<DocRule, String> {
         scope: match &r.scope {
             JsonScope::Contract(a) => Scope::Contract(decode_hex(a)?),
             JsonScope::SelfAdmin => Scope::SelfAdmin,
+            JsonScope::AnyContract => Scope::AnyContract,
         },
         principals: match &r.principals {
             JsonPrincipals::All(ids) => Principals::All(decode_hex_list(ids)?),

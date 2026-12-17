@@ -6,8 +6,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use rule_eval_conformance::{
-    JsonCond, JsonContext, JsonError, JsonFunctions, JsonRule, JsonSigner, JsonStep, JsonVal,
-    Outcome, Vector, check, decode_hex, load_dir,
+    JsonCond, JsonContext, JsonError, JsonFunctions, JsonRule, JsonSigner, JsonStep, JsonTarget,
+    JsonVal, Outcome, Vector, check, decode_hex, load_dir,
 };
 
 /// `conformance/vectors`, or the directory `CONFORMANCE_VECTORS` names.
@@ -119,6 +119,10 @@ fn distinct_signers(r: &JsonRule) -> usize {
 }
 
 fn note_rule(seen: &mut BTreeSet<&'static str>, r: &JsonRule) {
+    seen.insert(match &r.contract {
+        JsonTarget::Contract(_) => "contract target",
+        JsonTarget::AnyExcept(_) => "any-except target",
+    });
     match &r.functions {
         JsonFunctions::Only(listed) if listed.is_empty() => {
             seen.insert("empty function list");
@@ -277,6 +281,8 @@ fn vectors_cover_every_kind() {
         "empty batch",
         "empty rule set",
         "several rules",
+        "contract target",
+        "any-except target",
         "empty function list",
         "function list",
         "wildcard",
@@ -370,7 +376,10 @@ fn a_wrong_expectation_is_reported() {
         if let Outcome::Ok { rules, .. } = &mut a.expected
             && let Some(r) = rules.first_mut()
         {
-            r.contract.push_str("00");
+            match &mut r.contract {
+                JsonTarget::Contract(c) => c.push_str("00"),
+                JsonTarget::AnyExcept(e) => e.any_except.push("00".into()),
+            }
             break;
         }
     }

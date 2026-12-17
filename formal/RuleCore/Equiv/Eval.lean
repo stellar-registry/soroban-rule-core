@@ -16,6 +16,8 @@ the denoted inputs:
   `prefix` are a prefix of those of `s`;
 * `val_eq_eq`: `val_eq a b` is equality of the denoted values;
 * `val_in_eq`: `val_in x list` is membership of the denotation;
+* `target_match_eq`: `target_match target contract` is membership of the
+  contract in the denoted target;
 * `functions_match_eq`: `functions_match functions function` is membership of
   the function in the denoted functions;
 * `cond_holds_eq`: `cond_holds c args` is `Cond.holds` of the denotations;
@@ -46,7 +48,7 @@ open Aeneas Aeneas.Std Result ControlFlow
 theorem chain_rule_allows_call (r : Chain.Rule) (contract function : Bytes)
     (args : List Chain.Val) (auth : List Chain.Signer) :
     r.allows (.call contract function args) auth =
-      (decide (contract = r.contract) && decide (function ∈ r.functions) &&
+      (decide (contract ∈ r.target) && decide (function ∈ r.functions) &&
         r.conds.all (·.holds args) &&
         decide (r.threshold.toNat ≤ (r.signers.eraseDups.filter (· ∈ auth)).length)) := by
   simp [Chain.Rule.allows, Chain.Rule.denote, RuleCore.Rule.allows, Chain.Rule.scope,
@@ -412,6 +414,17 @@ theorem functions_match_eq (fs : rule_eval.rule.Functions) (function : Slice Std
       ok (decide (bytesOf function.val ∈ denoteFunctions fs)) := by
   cases fs <;> simp [rule_eval.rule.functions_match, bytes_in_eq, any_bytes_eq_mem, denoteFunctions]
 
+theorem target_match_eq (t : rule_eval.rule.Target) (contract : Slice Std.U8) :
+    rule_eval.rule.target_match t contract =
+      ok (decide (bytesOf contract.val ∈ denoteTarget t)) := by
+  cases t with
+  | Contract c =>
+    simp only [rule_eval.rule.target_match, bytes_eq_eq, vec_deref_val, denoteTarget,
+      Chain.Target.mem_contract, denoteBytes, bytesOf_inj]
+  | AnyExcept ex =>
+    simp only [rule_eval.rule.target_match, bytes_in_eq, vec_deref_val, any_bytes_eq_mem,
+      bind_ok, denoteTarget, Chain.Target.mem_anyExcept, decide_not, decide_eq_true_eq]
+
 theorem rule_allows_eq (r : rule_eval.rule.Rule) (c : rule_eval.context.Context)
     (authenticated : Slice rule_eval.signer.Signer) :
     rule_eval.rule.rule_allows r c authenticated =
@@ -421,8 +434,8 @@ theorem rule_allows_eq (r : rule_eval.rule.Rule) (c : rule_eval.context.Context)
   | Call contract function args =>
     have hd : ∀ v, denoteBytes v = bytesOf v.val := fun _ => rfl
     simp only [denoteContext, chain_rule_allows_call, denoteRule, rule_eval.rule.rule_allows,
-      bytes_eq_eq, vec_deref_val, bind_ok, hd]
-    by_cases hc : contract.val = r.contract.val
+      target_match_eq, vec_deref_val, bind_ok, hd]
+    by_cases hc : bytesOf contract.val ∈ denoteTarget r.target
     · simp only [hc, decide_true, ↓reduceIte, Bool.true_and]
       by_cases hf : bytesOf function.val ∈ denoteFunctions r.functions
       · have hfm : rule_eval.rule.functions_match r.functions (alloc.vec.Vec.deref function) =
@@ -444,8 +457,7 @@ theorem rule_allows_eq (r : rule_eval.rule.Rule) (c : rule_eval.context.Context)
           rw [functions_match_eq, vec_deref_val]
           simpa using hf
         simp [hfm, hf]
-    · have : bytesOf contract.val ≠ bytesOf r.contract.val := fun h => hc (bytesOf_inj.mp h)
-      simp [hc, this]
+    · simp [hc]
 
 theorem auth_root_matches_eq (requirement : Option rule_eval.rule.AuthRoot)
     (root : Option rule_eval.context.Context) :

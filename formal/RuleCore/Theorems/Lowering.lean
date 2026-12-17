@@ -19,6 +19,21 @@ Without time, generation or caps:
   (`recoveryRule_allows`); with no recovery configured, exactly what the
   document allows.
 
+Any-contract rules, whatever their functions, conditions and signers:
+
+* `Doc.lowerRule_anyContract_target`: an any-contract rule lowers to every
+  contract except those the recovery configuration names
+  (`Doc.recoveryContracts`); `Doc.excluded_eq_cons`: the excluded set is the
+  account and those contracts.
+* `Doc.lowerRule_anyContract_excluded`: its lowering allows no call to a
+  contract the recovery configuration names (the recovery controller, the
+  zero-knowledge factor's adapter and pool).
+* `Doc.lowerRule_anyContract_account`: the account is a contract its lowering
+  applies to, unless the recovery configuration names the account.
+* `Doc.lowerRule_anyContract_function`: its lowering allows no call to a
+  guardian approval or a token-admin function (`anyContractExcludedFunctions`),
+  on any contract, the account included.
+
 Through `checkAuth`, which adds the ledger, the generation and the caps:
 
 * `Doc.lower_checkAuth`: on every authorization, the admin document's lowering
@@ -50,18 +65,18 @@ theorem eraseDups_of_nodup {α : Type} [DecidableEq α] : ∀ {l : List α}, l.N
 
 /-! ## One rule -/
 
-theorem Rule.mem_lowerFunctions (r : Rule) (f : Bytes) :
-    f ∈ r.lowerFunctions ↔
+theorem Rule.mem_listedFunctions (r : Rule) (f : Bytes) :
+    f ∈ r.listedFunctions ↔
       (∀ fs, r.functions = some fs → f ∈ fs) ∧ (r.cap.isSome → f = transfer) := by
   rcases r with ⟨scope, principals, functions, args, notAfter, cap⟩
   cases cap with
   | none =>
-    cases functions <;> simp [Rule.lowerFunctions]
+    cases functions <;> simp [Rule.listedFunctions]
   | some k =>
     cases functions with
-    | none => simp [Rule.lowerFunctions, coversTransfer]
+    | none => simp [Rule.listedFunctions, coversTransfer]
     | some fs =>
-      simp only [Rule.lowerFunctions, coversTransfer]
+      simp only [Rule.listedFunctions, coversTransfer]
       by_cases ht : transfer ∈ fs
       · simp only [ht, decide_true, ↓reduceIte, Functions.mem_only, List.mem_singleton]
         constructor
@@ -72,12 +87,25 @@ theorem Rule.mem_lowerFunctions (r : Rule) (f : Bytes) :
         rintro ⟨hf, he⟩
         exact ht (he rfl ▸ hf fs rfl)
 
-theorem Rule.covers_iff (r : Rule) (acct contract function : Bytes) :
-    r.covers acct contract function = true ↔
-      contract = r.scope.contractOn acct ∧ (∀ fs, r.functions = some fs → function ∈ fs) ∧
-        (r.cap.isSome → function = transfer) := by
+theorem Rule.mem_lowerFunctions (r : Rule) (f : Bytes) :
+    f ∈ r.lowerFunctions ↔
+      (r.scope = .anyContract → f ∉ anyContractExcludedFunctions) ∧
+        (∀ fs, r.functions = some fs → f ∈ fs) ∧ (r.cap.isSome → f = transfer) := by
+  have hl := Rule.mem_listedFunctions r f
+  cases hs : r.scope with
+  | contract a => simpa [Rule.lowerFunctions, hs] using hl
+  | selfAdmin => simpa [Rule.lowerFunctions, hs] using hl
+  | anyContract =>
+    simp only [Rule.lowerFunctions, hs, Functions.mem_remove, hl, forall_const]
+    exact ⟨fun ⟨h, hx⟩ => ⟨hx, h⟩, fun ⟨hx, h⟩ => ⟨h, hx⟩⟩
+
+theorem Rule.covers_iff (r : Rule) (acct : Bytes) (ex : List Bytes) (contract function : Bytes) :
+    r.covers acct ex contract function = true ↔
+      contract ∈ r.scope.targetOn acct ex ∧
+        (r.scope = .anyContract → function ∉ anyContractExcludedFunctions) ∧
+        (∀ fs, r.functions = some fs → function ∈ fs) ∧ (r.cap.isSome → function = transfer) := by
   rcases r with ⟨scope, principals, functions, args, notAfter, cap⟩
-  cases cap <;> cases functions <;> simp [Rule.covers, and_assoc]
+  cases scope <;> cases cap <;> cases functions <;> simp [Rule.covers, and_assoc]
 
 theorem i128Max_toInt : i128Max.toInt = 2 ^ 127 - 1 := by
   simp only [i128Max, BitVec.toInt_ofInt]
@@ -177,6 +205,53 @@ theorem Doc.lowerRule_allows {d : Doc} {r : Rule} (hv : Rule.Valid d r) (acct : 
     rw [hc, Bool.eq_iff_iff]
     simp only [Bool.and_eq_true, decide_eq_true_eq, Rule.covers_iff, Rule.mem_lowerFunctions,
       and_assoc]
+
+/-! ## Any-contract rules -/
+
+/-- The excluded set is the account, then the contracts the recovery
+configuration names. -/
+theorem Doc.excluded_eq_cons (d : Doc) (acct : Bytes) :
+    d.excluded acct = acct :: d.recoveryContracts := by
+  unfold Doc.excluded Doc.recoveryContracts
+  cases d.recovery <;> rfl
+
+/-- An any-contract rule lowers to every contract except those the document's
+recovery configuration names. -/
+theorem Doc.lowerRule_anyContract_target {d : Doc} {r : Rule} (hs : r.scope = .anyContract)
+    (acct : Bytes) (gen : Option UInt64) :
+    (d.lowerRule acct gen r).target = .anyExcept d.recoveryContracts := by
+  simp [Doc.lowerRule, Scope.targetOn, hs]
+
+/-- The rule an any-contract rule lowers to allows no call to a contract the
+document's recovery configuration names (its controller, and its
+zero-knowledge factor's adapter and pool), whatever the function, arguments
+and signers. -/
+theorem Doc.lowerRule_anyContract_excluded {d : Doc} {r : Rule} (hs : r.scope = .anyContract)
+    (acct : Bytes) (gen : Option UInt64) {contract : Bytes} (hc : contract ∈ d.recoveryContracts)
+    (function : Bytes) (args : List Val) (auth : List Signer) :
+    (d.lowerRule acct gen r).allows (.call contract function args) auth = false :=
+  Chain.Rule.allows_excluded_false (Doc.lowerRule_anyContract_target hs acct gen) hc function
+    args auth
+
+/-- The account is a contract the rule an any-contract rule lowers to applies
+to, unless the recovery configuration names the account itself. -/
+theorem Doc.lowerRule_anyContract_account {d : Doc} {r : Rule} (hs : r.scope = .anyContract)
+    {acct : Bytes} (hacct : acct ∉ d.recoveryContracts) (gen : Option UInt64) :
+    acct ∈ (d.lowerRule acct gen r).target := by
+  rw [Doc.lowerRule_anyContract_target hs acct gen, Target.mem_anyExcept]
+  exact hacct
+
+/-- The rule an any-contract rule lowers to allows no guardian approval and no
+token-admin function, on any contract, whether the rule lists it or not. -/
+theorem Doc.lowerRule_anyContract_function {d : Doc} {r : Rule} (hs : r.scope = .anyContract)
+    (acct : Bytes) (gen : Option UInt64) (contract : Bytes) {function : Bytes}
+    (hf : function ∈ anyContractExcludedFunctions) (args : List Val) (auth : List Signer) :
+    (d.lowerRule acct gen r).allows (.call contract function args) auth = false := by
+  cases ha : (d.lowerRule acct gen r).allows (.call contract function args) auth
+  · rfl
+  · have hm := (Chain.Rule.mem_of_allows ha).2
+    simp only [Doc.lowerRule] at hm
+    exact absurd hf (((Rule.mem_lowerFunctions r function).mp hm).1 hs)
 
 /-! ## Rule sets -/
 

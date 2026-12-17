@@ -72,6 +72,18 @@ pub(crate) fn bytes_list_copy(list: &[Vec<u8>]) -> Vec<Vec<u8>> {
     out
 }
 
+/// Whether some byte string of `list` is not in `set`.
+pub(crate) fn bytes_any_not_in(list: &[Vec<u8>], set: &[Vec<u8>]) -> bool {
+    let mut i = 0;
+    while i < list.len() {
+        if !bytes_in(&list[i], set) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// The byte strings of `list` that are not in `remove`, in order.
 pub(crate) fn bytes_list_without(list: &[Vec<u8>], remove: &[Vec<u8>]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();

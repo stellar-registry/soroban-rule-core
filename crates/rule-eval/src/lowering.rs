@@ -5,8 +5,13 @@
 //! installs it on OpenZeppelin's (`crates/perch-smart-account/src/rules.rs`):
 //!
 //! - the scope's contract, or the account's own address for a self-admin
-//!   scope;
-//! - the functions listed, or every function when the rule lists none;
+//!   scope; for an any-contract scope, every contract except those the
+//!   document's recovery configuration names ([`recovery_contracts`]): its
+//!   recovery controller and the adapter and pool of its zero-knowledge
+//!   factor. The account itself is among the contracts it applies to, as
+//!   befits the admin rule ([`crate::is_admin_rule`]) this scope is for;
+//! - the functions listed, or every function when the rule lists none; for an
+//!   any-contract scope, without [`any_contract_excluded_functions`];
 //! - one condition per argument predicate, in order;
 //! - the signers declared under the principals' ids, in order, with a
 //!   threshold of all of them for `All` and of `m` for `Threshold(_, m)`;
@@ -27,9 +32,11 @@
 
 use alloc::vec::Vec;
 
+use crate::attenuate::functions_without;
 use crate::bytes::{bytes_copy, bytes_eq, bytes_in, bytes_list_copy};
 use crate::document::{ArgConstraint, Doc, DocCap, DocRule, Pred, Principals, Scope, SignerDecl};
-use crate::rule::{Cap, Cond, Functions, Rule, auth_root_copy};
+use crate::rule::{Cap, Cond, Functions, Rule, Target, auth_root_copy};
+use crate::scoped::recovery_contracts;
 use crate::signer::{Signer, signer_copy};
 use crate::val::Val;
 
@@ -49,6 +56,29 @@ pub(crate) fn transfer() -> Vec<u8> {
 /// The function name `apply_doc`.
 pub(crate) fn apply_doc() -> Vec<u8> {
     bytes_copy(b"apply_doc")
+}
+
+/// The functions an any-contract rule never matches: the guardian approvals
+/// `submit_guardian` and `approve_change`, then the Stellar Asset Contract's
+/// admin functions `mint`, `clawback`, `set_admin` and `set_authorized`.
+/// These are Perch's `GUARDIAN_APPROVAL_FNS`
+/// (`crates/perch-recovery-interface/src/account.rs`) and `TOKEN_ADMIN_FNS`
+/// (`crates/perch-smart-account/src/lib.rs`), in that order.
+///
+/// Pushed one by one: the extraction translates each `Vec::push`, which its
+/// equivalence proof reads step by step, where `vec!` would build a boxed
+/// array.
+#[must_use]
+#[allow(clippy::vec_init_then_push)]
+pub fn any_contract_excluded_functions() -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    out.push(bytes_copy(b"submit_guardian"));
+    out.push(bytes_copy(b"approve_change"));
+    out.push(bytes_copy(b"mint"));
+    out.push(bytes_copy(b"clawback"));
+    out.push(bytes_copy(b"set_admin"));
+    out.push(bytes_copy(b"set_authorized"));
+    out
 }
 
 /// The `ScVal` XDR of the `u32` value `v`: the discriminant `SCV_U32`, which
@@ -116,11 +146,13 @@ fn threshold_of(p: &Principals, count: usize) -> u32 {
     }
 }
 
-/// The contract a rule of scope `s` applies to.
-fn contract_of(s: &Scope, account: &[u8]) -> Vec<u8> {
+/// The contracts a rule of scope `s` applies to, `ex` the contracts the
+/// document's recovery configuration names.
+fn target_of(s: &Scope, account: &[u8], ex: &[Vec<u8>]) -> Target {
     match s {
-        Scope::Contract(a) => bytes_copy(a),
-        Scope::SelfAdmin => bytes_copy(account),
+        Scope::Contract(a) => Target::Contract(bytes_copy(a)),
+        Scope::SelfAdmin => Target::Contract(bytes_copy(account)),
+        Scope::AnyContract => Target::AnyExcept(bytes_list_copy(ex)),
     }
 }
 
@@ -151,12 +183,28 @@ fn listed_functions(functions: &Option<Vec<Vec<u8>>>) -> Functions {
     }
 }
 
-/// The functions a rule lowers to.
-fn lower_functions(functions: &Option<Vec<Vec<u8>>>, cap: &Option<DocCap>) -> Functions {
+/// The functions a rule's cap and its functions give.
+fn rule_functions(functions: &Option<Vec<Vec<u8>>>, cap: &Option<DocCap>) -> Functions {
     match cap {
         Some(_) => capped_functions(functions),
         None => listed_functions(functions),
     }
+}
+
+/// The functions a rule of scope `s` matches among `listed`: all of them,
+/// or for an any-contract scope those not in
+/// [`any_contract_excluded_functions`].
+fn scope_functions(s: &Scope, listed: Functions) -> Functions {
+    match s {
+        Scope::Contract(_) => listed,
+        Scope::SelfAdmin => listed,
+        Scope::AnyContract => functions_without(&listed, &any_contract_excluded_functions()),
+    }
+}
+
+/// The functions a rule of scope `s` lowers to.
+fn lower_functions(s: &Scope, functions: &Option<Vec<Vec<u8>>>, cap: &Option<DocCap>) -> Functions {
+    scope_functions(s, rule_functions(functions, cap))
 }
 
 /// The values of `values` of at most [`MAX_STRING_LEN`] bytes, as strings,
@@ -241,19 +289,21 @@ fn last_ledger(not_after_ledger: Option<u32>) -> Option<u32> {
     None
 }
 
-/// The rule the document rule `r` lowers to, on `account`, carrying
+/// The rule the document rule `r` lowers to, on `account`, `ex` the
+/// contracts the document's recovery configuration names, carrying
 /// `generation`.
 fn lower_rule(
     r: &DocRule,
     signers: &[SignerDecl],
     account: &[u8],
+    ex: &[Vec<u8>],
     generation: Option<u64>,
 ) -> Rule {
     let rule_signers = named(principal_ids(&r.principals), signers);
     let threshold = threshold_of(&r.principals, rule_signers.len());
     Rule {
-        contract: contract_of(&r.scope, account),
-        functions: lower_functions(&r.functions, &r.cap),
+        target: target_of(&r.scope, account, ex),
+        functions: lower_functions(&r.scope, &r.functions, &r.cap),
         conds: lower_conds(&r.args, &r.cap, account),
         signers: rule_signers,
         threshold,
@@ -263,25 +313,36 @@ fn lower_rule(
         auth_root: match &r.scope {
             Scope::Contract(_) => auth_root_copy(&r.auth_root),
             Scope::SelfAdmin => None,
+            Scope::AnyContract => auth_root_copy(&r.auth_root),
         },
     }
 }
 
-/// The rules the document rules `rules` lower to, in order, each carrying
-/// `generation`.
-pub(crate) fn lower_rules(
+/// The rules the document rules `rules` lower to, in order, on `account`,
+/// `ex` the contracts the document's recovery configuration names, each
+/// carrying `generation`.
+fn lower_each(
     rules: &[DocRule],
     signers: &[SignerDecl],
     account: &[u8],
+    ex: &[Vec<u8>],
     generation: Option<u64>,
 ) -> Vec<Rule> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < rules.len() {
-        out.push(lower_rule(&rules[i], signers, account, generation));
+        out.push(lower_rule(&rules[i], signers, account, ex, generation));
         i += 1;
     }
     out
+}
+
+/// The rules the rules of `d` lower to on `account`, in order, each carrying
+/// `generation`. An any-contract rule matches every contract except those the
+/// recovery configuration of `d` names ([`recovery_contracts`]).
+pub(crate) fn lower_rules(d: &Doc, account: &[u8], generation: Option<u64>) -> Vec<Rule> {
+    let ex = recovery_contracts(d);
+    lower_each(&d.rules, &d.signers, account, &ex, generation)
 }
 
 /// The recovery rule on `account`: its `apply_doc`, with no conditions, no
@@ -289,7 +350,7 @@ pub(crate) fn lower_rules(
 #[must_use]
 pub fn recovery_rule(account: &[u8]) -> Rule {
     Rule {
-        contract: bytes_copy(account),
+        target: Target::Contract(bytes_copy(account)),
         functions: Functions::Only(bytes_list_copy(&[apply_doc()])),
         conds: Vec::new(),
         signers: Vec::new(),
@@ -313,7 +374,7 @@ fn with_recovery(rules: Vec<Rule>, account: &[u8]) -> Vec<Rule> {
 /// configuration. No rule carries a generation.
 #[must_use]
 pub fn lower(d: &Doc, account: &[u8]) -> Vec<Rule> {
-    let out = lower_rules(&d.rules, &d.signers, account, None);
+    let out = lower_rules(d, account, None);
     match &d.recovery {
         Some(_) => with_recovery(out, account),
         None => out,

@@ -51,7 +51,7 @@ non-empty. -/
 instance : Inhabited Val := ⟨.bool false⟩
 instance : Inhabited Cond := ⟨.argEq 0 (.bool false)⟩
 instance : Inhabited Rule :=
-  ⟨{ contract := [], functions := .only [], conds := [], signers := [], threshold := 0 }⟩
+  ⟨{ target := .contract [], functions := .only [], conds := [], signers := [], threshold := 0 }⟩
 instance : Inhabited Cap := ⟨⟨0, 0, 0⟩⟩
 instance : Inhabited Signer := ⟨.delegated []⟩
 
@@ -131,7 +131,8 @@ def rule : Gen Rule := do
   let cap ← if (← below 3) = 0 then some <$> cap else pure none
   let validUntil ← if (← below 4) = 0 then some <$> pick lastLedgers else pure none
   let generation ← if (← below 4) = 0 then some <$> pick generations else pure none
-  return { contract, functions, conds, signers := ss, threshold, cap, validUntil, generation }
+  let target : Target := .contract contract
+  return { target, functions, conds, signers := ss, threshold, cap, validUntil, generation }
 
 def ruleSet : Gen RuleSet := do
   listOf (← pick [0, 1, 2, 2, 3, 4]) rule
@@ -167,7 +168,10 @@ def argAt (r : Rule) (j : Nat) : Gen Val := do
 /-- A call built from `r`: usually its contract, one of its functions, and
 enough arguments for its conditions on the first few indices. -/
 def callFrom (r : Rule) : Gen Context := do
-  let contract ← if (← below 8) = 0 then pick contracts else pure r.contract
+  let contract ← if (← below 8) = 0 then pick contracts else
+    match r.target with
+    | .contract c => pure c
+    | .anyExcept _ => pick contracts
   let fs := match r.functions with
     | .only [] => functions
     | .only l => l
