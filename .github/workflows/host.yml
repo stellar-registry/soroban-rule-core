@@ -18,14 +18,13 @@ permissions:
 # Each host version is a crate in conformance/host that pins one host and
 # shares the harness source:
 #
+# - p30: soroban-sdk 30.1.0 and soroban-env-host 30.0.1 (protocol 30), in
+#   the repository's workspace and lock, the pin soroban-facade's real
+#   implementation builds against. It runs twice: through the facade, and
+#   through the SDK directly, the way every other entry runs.
 # - p29: soroban-sdk 29.0.1 and soroban-env-host 29.0.1 (protocol 29, the
-#   network's), in the repository's workspace and lock, the pin
-#   soroban-facade's real implementation builds against. It runs twice:
-#   through the facade, and through the SDK directly, the way every other
-#   entry runs.
-# - p30: soroban-sdk 30.0.0-rc.1 and soroban-env-host 30.0.0 (protocol 30,
-#   the next), a workspace of its own with its own lock. The facade's real
-#   implementation is built against soroban-sdk 29.0.1, whose types are not
+#   previous), a workspace of its own with its own lock. The facade's real
+#   implementation is built against soroban-sdk 30.1.0, whose types are not
 #   this SDK's, so this entry goes through the SDK directly.
 #
 # Every entry runs on every pull request and push to main, with no condition
@@ -38,18 +37,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 29.0.1 (facade)
-            entry: p29
+          - name: 30.0.1 (facade)
+            entry: p30
             features: ""
+            workspace: .
+          - name: 30.0.1 (SDK)
+            entry: p30
+            features: --no-default-features
             workspace: .
           - name: 29.0.1 (SDK)
             entry: p29
-            features: --no-default-features
-            workspace: .
-          - name: 30.0.0 (SDK)
-            entry: p30
             features: ""
-            workspace: conformance/host/p30
+            workspace: conformance/host/p29
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
