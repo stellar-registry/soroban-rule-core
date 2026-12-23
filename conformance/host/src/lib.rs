@@ -58,7 +58,7 @@ use soroban_sdk::{Address as SdkAddress, BytesN, Env, Error, Symbol, TryFromVal,
 /// key holds a muxed address leaves the host's shadow budget spent while the
 /// refusal is recorded, and the next invocation hook (testutils' record of
 /// the authorizations) panics with `Error(Budget, ExceededLimit)`, on
-/// soroban-env-host 29.0.1 and 30.0.0 alike.
+/// soroban-env-host 29.0.1 and 30.0.1 alike.
 ///
 /// # Panics
 ///

@@ -17,7 +17,7 @@
 //!   `rule-eval` reads of a context.
 //!
 //! [`PlainHost`] implements the interfaces as plain data, for tests. With
-//! the `sdk` feature, `SdkHost` implements them over soroban-sdk 29; it is
+//! the `sdk` feature, `SdkHost` implements them over soroban-sdk 30; it is
 //! the only code in the repository that touches the SDK.
 //!
 //! The Lean models of what these stand for are in

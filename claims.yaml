@@ -2219,8 +2219,8 @@ claims:
 
   - id: trusted.soroban-host
     claim: >-
-      soroban-sdk 29.0.1's and 30.0.0-rc.1's testutils, driving
-      soroban-env-host 29.0.1 and 30.0.0 with native contracts and set_auths,
+      soroban-sdk 30.1.0's and 29.0.1's testutils, driving
+      soroban-env-host 30.0.1 and 29.0.1 with native contracts and set_auths,
       behave as the host function stellar-core calls for storage, rollback
       within a transaction and enforcing authorization.
     status: assumed
@@ -2229,7 +2229,7 @@ claims:
 
   - id: trusted.sdk-items
     claim: >-
-      The soroban-sdk 29.0.1 items the facade's real implementation calls (storage
+      The soroban-sdk 30.1.0 items the facade's real implementation calls (storage
       by durability, require_auth, Bytes, and the host's XDR serialization
       and deserialization) do what their names say.
     status: assumed
@@ -2687,61 +2687,61 @@ claims:
 
   - id: host.pin
     claim: >-
-      The host harness runs on soroban-env-host 29.0.1, fixed by soroban-sdk
-      29.0.1 with stellar-xdr 28.0.0, at ledger protocol 29, and the facade's
+      The host harness runs on soroban-env-host 30.0.1, fixed by soroban-sdk
+      30.1.0 with stellar-xdr 30.0.0, at ledger protocol 30, and the facade's
       real implementation is built against the same SDK.
     status: tested
     evidence:
-      - test: soroban-host-p29/host::the_host_runs_the_pinned_protocol
-      - ci: {workflow: .github/workflows/host.yml, job: host, step: Replay the vectors on the host, runs: cargo test --locked, matrix: {name: 29.0.1 (facade), entry: p29}}
-      - file: conformance/host/p29/Cargo.toml
-        contains: "soroban-sdk = { version = \"=29.0.1\""
+      - test: soroban-host-p30/host::the_host_runs_the_pinned_protocol
+      - ci: {workflow: .github/workflows/host.yml, job: host, step: Replay the vectors on the host, runs: cargo test --locked, matrix: {name: 30.0.1 (facade), entry: p30}}
+      - file: conformance/host/p30/Cargo.toml
+        contains: "soroban-sdk = { version = \"=30.1.0\""
       - file: crates/soroban-facade/Cargo.toml
-        contains: "soroban-sdk = { version = \"=29.0.1\""
+        contains: "soroban-sdk = { version = \"=30.1.0\""
       - file: Cargo.lock
-        contains: "name = \"soroban-env-host\"\nversion = \"29.0.1\""
+        contains: "name = \"soroban-env-host\"\nversion = \"30.0.1\""
       - file: Cargo.lock
-        contains: "name = \"soroban-sdk\"\nversion = \"29.0.1\""
+        contains: "name = \"soroban-sdk\"\nversion = \"30.1.0\""
       - file: Cargo.lock
-        contains: "name = \"stellar-xdr\"\nversion = \"28.0.0\""
+        contains: "name = \"stellar-xdr\"\nversion = \"30.0.0\""
 
-  - id: host.next
+  - id: host.previous
     claim: >-
-      The host harness also runs on soroban-env-host 30.0.0, fixed by
-      soroban-sdk 30.0.0-rc.1 with stellar-xdr 30.0.0, at ledger protocol 30,
+      The host harness also runs on soroban-env-host 29.0.1, fixed by
+      soroban-sdk 29.0.1 with stellar-xdr 28.0.0, at ledger protocol 29,
       in a crate that is a workspace of its own with its own lock and shares
       the harness's source and tests; there storage, require_auth and the
       reading of __check_auth's contexts go through the SDK directly, since
-      the facade's real implementation is built against soroban-sdk 29.0.1.
+      the facade's real implementation is built against soroban-sdk 30.1.0.
     status: tested
     evidence:
-      - test: soroban-host-p30/host::the_host_runs_the_pinned_protocol
-      - file: conformance/host/p30/Cargo.toml
-        contains: "soroban-sdk = { version = \"=30.0.0-rc.1\""
-      - file: conformance/host/p30/Cargo.lock
-        contains: "name = \"soroban-env-host\"\nversion = \"30.0.0\""
-      - file: conformance/host/p30/Cargo.lock
-        contains: "name = \"stellar-xdr\"\nversion = \"30.0.0\""
+      - test: soroban-host-p29/host::the_host_runs_the_pinned_protocol
+      - file: conformance/host/p29/Cargo.toml
+        contains: "soroban-sdk = { version = \"=29.0.1\""
+      - file: conformance/host/p29/Cargo.lock
+        contains: "name = \"soroban-env-host\"\nversion = \"29.0.1\""
+      - file: conformance/host/p29/Cargo.lock
+        contains: "name = \"stellar-xdr\"\nversion = \"28.0.0\""
 
   - id: host.matrix
     claim: >-
       Every pull request and push to main lints the harness and replays every
       Soroban vector, the transcribed host tests included, on three entries,
       each its own check with no condition and no allowed failure:
-      soroban-env-host 29.0.1 through the facade's real implementation,
-      29.0.1 through the SDK directly, and 30.0.0 through the SDK directly.
-      The two 29.0.1 entries set the 29.0.1 host apart from the facade; the
+      soroban-env-host 30.0.1 through the facade's real implementation,
+      30.0.1 through the SDK directly, and 29.0.1 through the SDK directly.
+      The two 30.0.1 entries set the 30.0.1 host apart from the facade; the
       two SDK entries set the host version apart.
     status: tested
     evidence:
-      - ci: {workflow: .github/workflows/host.yml, job: host, step: Replay the vectors on the host, runs: cargo test --locked, matrix: {name: 29.0.1 (facade), entry: p29, features: ""}}
-      - ci: {workflow: .github/workflows/host.yml, job: host, step: Replay the vectors on the host, runs: cargo test --locked, matrix: {name: 29.0.1 (SDK), entry: p29, features: --no-default-features}}
-      - ci: {workflow: .github/workflows/host.yml, job: host, step: Replay the vectors on the host, runs: cargo test --locked, matrix: {name: 30.0.0 (SDK), entry: p30, features: ""}}
+      - ci: {workflow: .github/workflows/host.yml, job: host, step: Replay the vectors on the host, runs: cargo test --locked, matrix: {name: 30.0.1 (facade), entry: p30, features: ""}}
+      - ci: {workflow: .github/workflows/host.yml, job: host, step: Replay the vectors on the host, runs: cargo test --locked, matrix: {name: 30.0.1 (SDK), entry: p30, features: --no-default-features}}
+      - ci: {workflow: .github/workflows/host.yml, job: host, step: Replay the vectors on the host, runs: cargo test --locked, matrix: {name: 29.0.1 (SDK), entry: p29, features: ""}}
       - ci: {workflow: .github/workflows/host.yml, job: host, step: Lint the harness, runs: cargo clippy --locked}
 
   - id: host.values
     claim: >-
-      On soroban-env-host 29.0.1 and 30.0.0, every value of the value vectors
+      On soroban-env-host 29.0.1 and 30.0.1, every value of the value vectors
       crosses the host unchanged: stellar-xdr reads the model's XDR and
       writes it back byte for byte, the host takes it and gives the same
       value back, and the facade reads it as the vector's value.
@@ -2754,8 +2754,8 @@ claims:
 
   - id: host.storage-map
     claim: >-
-      On soroban-env-host 29.0.1, through the facade's real implementation
-      and through the SDK directly, and on soroban-env-host 30.0.0 through
+      On soroban-env-host 30.0.1, through the facade's real implementation
+      and through the SDK directly, and on soroban-env-host 29.0.1 through
       the SDK directly, every operation of every storage trace returns what
       the storage model gives, each as a transaction of its own (muxed keys
       in persistent and temporary storage refused), and storage across calls,
@@ -2773,7 +2773,7 @@ claims:
 
   - id: host.rollback
     claim: >-
-      On soroban-env-host 29.0.1 and 30.0.0, a call that fails with an error or a trap
+      On soroban-env-host 29.0.1 and 30.0.1, a call that fails with an error or a trap
       leaves storage as it was; a caught failure keeps the caller's writes and
       drops the callee's; an uncaught one drops both; an authorized call
       inside a failed, caught call is rolled back with it, its nonce and its
@@ -2794,7 +2794,7 @@ claims:
 
   - id: host.require-auth
     claim: >-
-      On soroban-env-host 29.0.1 and 30.0.0 with enforcing authorization, require_auth
+      On soroban-env-host 29.0.1 and 30.0.1 with enforcing authorization, require_auth
       is accepted and refused exactly as the matching model says on every
       host trace: an exact tree, a nested tree with one __check_auth, a tree
       rooted below the top call and a signed node that never runs are
@@ -2826,12 +2826,12 @@ claims:
 
   - id: host.check-auth-input
     claim: >-
-      On soroban-env-host 29.0.1 and 30.0.0, every __check_auth call of every host trace
+      On soroban-env-host 29.0.1 and 30.0.1, every __check_auth call of every host trace
       receives the payload the model's preimage hashes to (address-bound for
       ADDRESS_V2 and delegated credentials), the entry's or the delegate's
       signature, and the contexts of the signed tree in preorder, as the
       host's value and as the facade reads them (its real implementation on
-      29.0.1, its plain reading on both), with rule-eval's reading of them
+      30.0.1, its plain reading on both), with rule-eval's reading of them
       the model's; a delegate receives the
       top-level payload and contexts, may delegate further, may be used once
       per authentication and must be listed.
@@ -2851,7 +2851,7 @@ claims:
 
   - id: host.reentrant-instance
     claim: >-
-      On soroban-env-host 29.0.1 and 30.0.0, a contract account's re-entrant __check_auth
+      On soroban-env-host 29.0.1 and 30.0.1, a contract account's re-entrant __check_auth
       sees the instance storage its own call wrote before require_auth, and
       the call sees afterwards what __check_auth wrote there, as the model's
       single store says.
@@ -2865,8 +2865,8 @@ claims:
 
   - id: host.rule-eval-in-check-auth
     claim: >-
-      On soroban-env-host 29.0.1 and 30.0.0, an account whose __check_auth
-      reads its contexts with the facade (its real implementation on 29.0.1,
+      On soroban-env-host 29.0.1 and 30.0.1, an account whose __check_auth
+      reads its contexts with the facade (its real implementation on 30.0.1,
       its plain reading on both) and checks them with
       rule-eval's allows_all accepts and refuses as the model says: every
       signed context is checked, a node that never runs included.
@@ -2882,7 +2882,7 @@ claims:
   - id: host.sdk-contexts
     claim: >-
       With soroban-sdk 29.0.1 on soroban-env-host 29.0.1 and soroban-sdk
-      30.0.0-rc.1 on soroban-env-host 30.0.0, the SDK's auth::Context, the
+      30.1.0 on soroban-env-host 30.0.1, the SDK's auth::Context, the
       type a shell's __check_auth takes its contexts as,
       reads every context vector exactly when the model reads it, creations
       from an external reference included, and writes what it read back as
@@ -2896,7 +2896,7 @@ claims:
 
   - id: host.executable-tag
     claim: >-
-      soroban-env-host 29.0.1 takes an executable tag (CAP-85) as a value
+      soroban-env-host 30.0.1 takes an executable tag (CAP-85) as a value
       from its XDR, which the facade does not read; the facade's real
       implementation refuses one as a storage key under every durability and
       as a stored value, before it reaches the host, so no key the storage
@@ -2904,7 +2904,7 @@ claims:
     status: tested
     assumes: [trusted.soroban-host, trusted.sdk-items]
     evidence:
-      - test: soroban-host-p29/host::the_facade_refuses_an_executable_tag
+      - test: soroban-host-p30/host::the_facade_refuses_an_executable_tag
 
   - id: host.seed
     claim: >-
@@ -2915,7 +2915,7 @@ claims:
       The model gives the host test's own outcome in all 155 (the generator
       writes no vectors otherwise), and the transcribed traces replay with
       the model's outcomes, events and storage on soroban-env-host 29.0.1 and
-      30.0.0. The other 58 cases of those tests and the other 47 tests are
+      30.0.1. The other 58 cases of those tests and the other 47 tests are
       outside the models' stated scope, each listed with its reason in
       conformance/vectors/soroban/seed/coverage.json.
     status: tested

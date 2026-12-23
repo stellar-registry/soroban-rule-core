@@ -1,21 +1,21 @@
-# The harness at the pin: soroban-sdk 29.0.1, which fixes soroban-env-host
-# 29.0.1 (protocol 29). Each host version the vectors run on is a crate like
-# this one, named soroban-host-p<protocol>, with its own pins, sharing ../src
-# and ../tests. This one is a member of the repository's workspace and shares
-# its lock with soroban-facade's real implementation; the others are
-# workspaces of their own with their own locks (../p30).
+# The harness at the previous protocol: soroban-sdk 29.0.1, which fixes
+# soroban-env-host 29.0.1 (protocol 29). The crate is a workspace of its own,
+# with its own Cargo.lock, so its SDK and host resolve apart from the
+# repository's workspace, which builds soroban-facade's real implementation
+# against soroban-sdk 30.1.0. It shares ../src and ../tests with every other
+# entry.
 [package]
 name = "soroban-host-p29"
 description = "Replays the Soroban vectors on soroban-env-host 29.0.1 through soroban-sdk 29.0.1's testutils"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-repository.workspace = true
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/bitswell/soroban-rule-core"
 publish = false
 
+[workspace]
+
 [lib]
-# Every entry names its library `harness`, so the shared tests import it
-# whichever host the entry pins.
 name = "harness"
 path = "../src/lib.rs"
 doctest = false
@@ -24,11 +24,14 @@ doctest = false
 name = "host"
 path = "../tests/host.rs"
 
-[features]
-default = ["facade"]
 # Storage, require_auth and the reading of __check_auth's contexts go through
-# soroban-facade's real implementation, which is built against this SDK.
-facade = ["soroban-facade/sdk"]
+# this SDK directly, with the facade's plain reading of the contexts:
+# soroban-facade's real implementation is built against soroban-sdk 30.1.0,
+# whose types are not this SDK's. `facade` is declared only so the shared
+# source's gates on it are known; it adds nothing here.
+[features]
+default = []
+facade = []
 
 [dependencies]
 rule-eval = { path = "../../../crates/rule-eval" }
