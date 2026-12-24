@@ -1,3 +1,3 @@
 /target
-# Host entries outside the workspace (conformance/host/p30) build here.
+# Host entries outside the workspace (conformance/host/p29) build here.
 /conformance/host/*/target

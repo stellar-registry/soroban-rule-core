@@ -63,14 +63,15 @@ data and two small interfaces: values (addresses, bytes, symbols, `i128`,
 vectors, maps and a few more) and their XDR, storage get, has, set and remove
 by durability, `require_auth`, and the authorization contexts `__check_auth`
 receives, with their conversion to `rule-eval`'s contexts. It has a plain
-implementation for tests and a real one over soroban-sdk 29.0.1, the only
+implementation for tests and a real one over soroban-sdk 30.1.0, the only
 code that touches the SDK. `formal/RuleCore/Soroban/` models what the shells
-rely on from soroban-env-host 29.0.1 (protocol 29, the protocol mainnet runs): storage as a map, rollback of a failed
+rely on from soroban-env-host 29.0.1 (protocol 29): storage as a map, rollback of a failed
 call, `require_auth` matched against the signed authorization tree, and what
 `__check_auth` receives for each kind of credentials, delegation included.
 Vectors computed from those models are replayed on the host itself, on
-soroban-env-host 29.0.1 and on the next release, 30.0.0, together with the
-host's own authorization and storage tests transcribed into the same form.
+soroban-env-host 30.0.1, the host soroban-sdk 30.1.0 fixes, and on 29.0.1,
+together with the host's own authorization and storage tests transcribed
+into the same form.
 [`ARCHITECTURE.md`](ARCHITECTURE.md) covers the design, and how it serves the
 three layers of authority in a smart account.
 
@@ -310,7 +311,7 @@ grant signer in M6; nothing here checks them.
 - **Budget traces.** `conformance/vectors/budget/*.json` holds 69 traces, each a starting tree and spends, delegations and refills with the outcome and tree the Lean model computes for each. Of these, 19 are named and 50 drawn from the same seeded generator; they cover oversubscribed siblings, a spend exhausting a middle ancestor, the refusal naming the nearest overdrawn node, overflowing sums, malformed and empty trees, delegation then spend, refills and several roots, and every refusal but `tree_full`, which needs `u32::MAX` nodes. The runner checks the budget operations against every trace: `rule_eval_agrees_with_every_budget_trace`, `budget_traces_cover_every_outcome` and `a_wrong_budget_expectation_is_reported`.
 - **Document traces.** `conformance/vectors/documents/*.json` holds 61 traces, each a document, the account, for a scoped document the admin document and the generation, the rules the Lean model lowers it to, and authorizations with the document's own verdict and records, computed by `Doc.checkAuth`. Of these, 21 are named, after the probes Perch's harness runs on OpenZeppelin's smart account, the scoped cases and the any-contract cases, and 40 are drawn from the same seeded generator; every document is one Perch's validation accepts. Every admin document keeps an admin rule, and one trace has only the merged any-contract rule. The runner lowers each document with `lower` or `lower_scoped` and checks the rules and every verdict, and that every admin document has an admin rule `is_admin_rule` accepts and lowers to a rule `manages_account` accepts: `rule_eval_agrees_with_every_document_trace`, `document_traces_cover_every_construct_and_outcome`, `every_admin_document_keeps_an_admin_rule_that_manages_the_account` and `a_wrong_document_expectation_is_reported`.
 - **Soroban vectors.** `conformance/vectors/soroban` holds what the Soroban models compute: 5 value vectors (65 values with their XDR, their reading by `rule-eval` and whether they may be keys), 14 context vectors (values as `__check_auth` receives them, with the contexts read from them, or none), 35 storage traces (636 operations; 5 named, 30 drawn from the seeded generator) and 95 host traces (35 named, 60 drawn from the generator; 156 transactions with their outcomes, every event and the storage after each). The named host traces follow the cases of the host's own behaviour listed in [`ARCHITECTURE.md`](ARCHITECTURE.md#the-vectors-and-the-harness). CI regenerates them with the other vectors. The runner checks `soroban-facade`'s plain code against them: its XDR, its reading of contexts and its conversion for `rule-eval`, and its plain storage (`the_facade_writes_and_reads_every_value_as_the_model_does`, `the_facade_reads_every_context_vector_as_the_model_does`, `plain_storage_agrees_with_every_storage_trace`, `the_soroban_vectors_cover_every_kind`, `a_wrong_soroban_expectation_is_reported`).
-- **The models against the host.** `conformance/host/p29` replays the Soroban vectors on soroban-env-host 29.0.1 through soroban-sdk 29.0.1's testutils, with enforcing authorization (`set_auths`): every value crosses the host unchanged (`every_value_crosses_the_host_unchanged`); every storage operation returns what the model gives, through the facade's real implementation (`storage_on_the_host_agrees_with_every_storage_trace`); and every transaction of every host trace succeeds or fails as the model says, with the same events (each `__check_auth`'s payload, signature and contexts, as the host's value, as the facade's real implementation reads them and as `rule-eval` reads those; each read; each `require_auth` that held) and the same storage afterwards (`the_host_agrees_with_every_host_trace`). SDK 29's `auth::Context` reads every context vector exactly when the model does, and writes what it read back as the same XDR (`the_sdk_reads_every_context_vector_as_the_model_does`), and the facade's real implementation refuses an executable tag as a key or a value, which the host itself takes (`the_facade_refuses_an_executable_tag`). `a_wrong_host_expectation_is_reported` checks that a changed outcome, event, payload, read or slot fails, and `the_host_runs_the_pinned_protocol` that the ledger is at protocol 29. `conformance/host/p30` replays the same vectors, with the same tests, on soroban-env-host 30.0.0 through soroban-sdk 30.0.0-rc.1's testutils, at protocol 30. The facade's real implementation is built against soroban-sdk 29.0.1, so there storage, `require_auth` and the reading of contexts go through the SDK directly. `p29` also runs that way, which sets the host version apart from the facade. Every vector agrees on both hosts, so no host behaviour the vectors exercise changed from 29.0.1 to 30.0.0. The CI job is `host.yml`, with three entries: 29.0.1 through the facade, 29.0.1 through the SDK and 30.0.0 through the SDK.
+- **The models against the host.** `conformance/host/p30` replays the Soroban vectors on soroban-env-host 30.0.1 through soroban-sdk 30.1.0's testutils, with enforcing authorization (`set_auths`): every value crosses the host unchanged (`every_value_crosses_the_host_unchanged`); every storage operation returns what the model gives, through the facade's real implementation (`storage_on_the_host_agrees_with_every_storage_trace`); and every transaction of every host trace succeeds or fails as the model says, with the same events (each `__check_auth`'s payload, signature and contexts, as the host's value, as the facade's real implementation reads them and as `rule-eval` reads those; each read; each `require_auth` that held) and the same storage afterwards (`the_host_agrees_with_every_host_trace`). SDK 30's `auth::Context` reads every context vector exactly when the model does, and writes what it read back as the same XDR (`the_sdk_reads_every_context_vector_as_the_model_does`), and the facade's real implementation refuses an executable tag as a key or a value, which the host itself takes (`the_facade_refuses_an_executable_tag`). `a_wrong_host_expectation_is_reported` checks that a changed outcome, event, payload, read or slot fails, and `the_host_runs_the_pinned_protocol` that the ledger is at protocol 30. `conformance/host/p29` replays the same vectors, with the same tests, on soroban-env-host 29.0.1 through soroban-sdk 29.0.1's testutils, at protocol 29. The facade's real implementation is built against soroban-sdk 30.1.0, so there storage, `require_auth` and the reading of contexts go through the SDK directly. `p30` also runs that way, which sets the host version apart from the facade. Every vector agrees on both hosts, so no host behaviour the vectors exercise changed from 29.0.1 to 30.0.1. The CI job is `host.yml`, with three entries: 30.0.1 through the facade, 30.0.1 through the SDK and 29.0.1 through the SDK.
 - **The host's own tests.** The authorization and storage tests of soroban-env-host 29.0.1 (`src/test/auth.rs`, `auth_delegation.rs`, `invoker_auth.rs`, `storage.rs` and `frame.rs`, 74 tests) are transcribed into 34 host traces and 5 storage traces in `conformance/vectors/soroban/seed`, each case keeping the host test's own expectation. The models express 27 of the tests, 155 of their 213 cases, and give the host test's outcome in all 155; the generator writes no vectors when one differs. The other 58 cases and 47 tests fall outside the models' stated scope: recording authorization, `authorize_as_current_contract`, `require_auth` inside `__check_auth`, time to live, footprints, size limits, Stellar-account signers and delegates, validation of the delegate list, and host-internal functions. `seed/coverage.json` lists each with its reason. The transcribed traces replay on both hosts (`the_host_agrees_with_every_seed_trace`, `storage_on_the_host_agrees_with_every_seed_storage_trace`).
 - **The facade's own tests** (`crates/soroban-facade/tests`) cover its XDR refusals (trailing bytes, nonzero padding, an out-of-range bool, absent vectors and maps, kinds no contract holds, nesting past the limit), addresses as `ScAddress` XDR, a `u32` as `rule-eval`'s `u32_xdr`, a whole batch refused for one unknown context, creations from Wasm and from an external reference reaching `rule-eval` as creations, and the plain implementation's storage and `require_auth`.
 - **Exhaustive small universes.** `crates/rule-eval/tests` checks `allows` against an ordinary-Rust reading of the semantics over every rule set of up to two rules, wildcards and all four conditions included, and 407 contexts (`allows_agrees_with_the_reference_reading`). It also checks:
@@ -327,7 +328,7 @@ grant signer in M6; nothing here checks them.
 - **Unit tests** cover every value constructor and every condition, the wildcard, `restrict_functions`, `remove_functions` on a wildcard, `lower_valid_until`, that no step changes a generation, expiry at its boundary, stale generations, signers outside the chosen rules and the order of those refusals, missing, wrong-typed and `u32::MAX` indices, exact byte and signer comparison, each threshold case, repeated signers, and each step at out-of-range indices and, for `raise_threshold`, below the current threshold. For caps they cover each refusal and its precedence, eviction at and beside the cutoff, the cutoff at ledger 0 and at `u32::MAX`, the history bound and each checked sum. For `check_auth` they cover each refusal and its precedence, choices checked before charges, missing and wrong-typed amounts, charges accumulating, refusals discarding a batch, the window rolling and the empty batch; for the cap steps, what each builds and each refusal. For budgets they cover charging the chain, the nearest overdrawn node, oversubscribed siblings, an exhausted middle ancestor, overflowing sums, malformed trees, each refusal and its precedence, zero spends, delegation and refills.
 - **CI gates.** Every pull request and every push to `main` runs:
   - `cargo test`, `cargo clippy -D warnings`, and builds for native and `wasm32v1-none` in the release and contract profiles, on the pinned nightly and on stable, of `rule-eval` and of `soroban-facade` with and without its real implementation (`rust.yml`);
-  - the Soroban vectors, the transcribed host tests included, replayed on soroban-env-host 29.0.1 through the facade and through the SDK, and on soroban-env-host 30.0.0 through the SDK, with the harness linted in each (`host.yml`);
+  - the Soroban vectors, the transcribed host tests included, replayed on soroban-env-host 30.0.1 through the facade and through the SDK, and on soroban-env-host 29.0.1 through the SDK, with the harness linted in each (`host.yml`);
   - `lake build` of every module (`lean.yml`), which also rejects `sorry`, `admit`, `partial`, `unsafe`, `native_decide`, `implemented_by`, `extern` and `axiom` in every Lean source, the translation included;
   - the axioms record in `Axioms.lean`, checked under `#guard_msgs` as part of `lake build`;
   - re-extraction with Charon `--error-on-warnings` and Aeneas `-warnings-as-errors`, which fails on any difference from the committed translation (`extraction.yml`);
@@ -335,9 +336,9 @@ grant signer in M6; nothing here checks them.
 
 The vectors' and traces' JSON encoding and decoding are not verified (see
 [`TRUSTED.md`](TRUSTED.md#the-conformance-encoding)). The Soroban vectors run
-on two host versions: 29.0.1, the host of the protocol the network runs today,
-and 30.0.0, the next. The models describe protocol 29; that they also hold on
-30.0.0 is tested only as far as the vectors reach.
+on two host versions: 30.0.1, the host the facade's SDK fixes, and 29.0.1, the
+previous. The models describe protocol 29; that they also hold on 30.0.1 is
+tested only as far as the vectors reach.
 
 ## What is trusted
 
@@ -350,7 +351,7 @@ and 30.0.0, the next. The models describe protocol 29; that they also hold on
 - the denotation functions, which are part of the specification;
 - the document's meaning, which says what Perch's installed rules do on chain and is part of the specification;
 - the Soroban models, which say what soroban-env-host 29.0.1 does and are part of the specification, within the domain [`TRUSTED.md`](TRUSTED.md#the-soroban-models) states;
-- soroban-sdk 29.0.1, soroban-env-host 29.0.1 and stellar-xdr 28.0.0, and soroban-sdk 30.0.0-rc.1, soroban-env-host 30.0.0 and stellar-xdr 30.0.0, the testutils path the harness drives each host through, and each SDK item the facade's real implementation calls, listed one by one;
+- soroban-sdk 30.1.0, soroban-env-host 30.0.1 and stellar-xdr 30.0.0, and soroban-sdk 29.0.1, soroban-env-host 29.0.1 and stellar-xdr 28.0.0, the testutils path the harness drives each host through, and each SDK item the facade's real implementation calls, listed one by one;
 - the facade's XDR, its reading of contexts and its conversion for `rule-eval`, which vectors test and nothing proves equal to the models;
 - the host harness's payload hashing and value passing;
 - the stated rules above.
@@ -368,14 +369,14 @@ cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo build -p rule-eval --release --target wasm32v1-none --locked
 cargo build -p rule-eval --profile contract --target wasm32v1-none --locked
-SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=1 \
+STELLAR_CLI_VERSION=30.0.0 \
   cargo build -p soroban-facade --features sdk --profile contract --target wasm32v1-none --locked
 
-# The Soroban vectors on soroban-env-host 29.0.1, through the facade and
-# through the SDK, and on soroban-env-host 30.0.0
-cargo test --locked --manifest-path conformance/host/p29/Cargo.toml
-cargo test --locked --manifest-path conformance/host/p29/Cargo.toml --no-default-features
+# The Soroban vectors on soroban-env-host 30.0.1, through the facade and
+# through the SDK, and on soroban-env-host 29.0.1
 cargo test --locked --manifest-path conformance/host/p30/Cargo.toml
+cargo test --locked --manifest-path conformance/host/p30/Cargo.toml --no-default-features
+cargo test --locked --manifest-path conformance/host/p29/Cargo.toml
 
 # Lean: the model, the translation, the equivalence and every theorem
 cd formal && lake exe cache get && lake build && cd ..
@@ -401,8 +402,8 @@ script's header).
 | Path | Contents |
 | --- | --- |
 | `crates/rule-eval/` | The rule-set evaluator, its attenuation steps, the spending-cap check, `check_auth`, the budget tree and the lowering of documents: `no_std`, no dependencies, `forbid(unsafe_code)`. |
-| `crates/soroban-facade/` | The SDK subset as plain data and interfaces, its XDR, the reading of `__check_auth`'s contexts and their conversion for `rule-eval`; a plain implementation and, with the `sdk` feature, the real one over soroban-sdk 29.0.1. `no_std`, `forbid(unsafe_code)`. |
-| `conformance/` | The vectors (`vectors/`), cap traces (`vectors/caps/`), authorization traces (`vectors/authorize/`), budget traces (`vectors/budget/`), document traces (`vectors/documents/`) and Soroban vectors (`vectors/soroban/`, with the host's own tests transcribed in `vectors/soroban/seed/`), the Lean generator that computes them (`generator/`), the Rust runner (`runner/`) and the host harness (`host/`, one crate per host version sharing `host/src` and `host/tests`: `p29` in the workspace, `p30` a workspace of its own with its own lock). |
+| `crates/soroban-facade/` | The SDK subset as plain data and interfaces, its XDR, the reading of `__check_auth`'s contexts and their conversion for `rule-eval`; a plain implementation and, with the `sdk` feature, the real one over soroban-sdk 30.1.0. `no_std`, `forbid(unsafe_code)`. |
+| `conformance/` | The vectors (`vectors/`), cap traces (`vectors/caps/`), authorization traces (`vectors/authorize/`), budget traces (`vectors/budget/`), document traces (`vectors/documents/`) and Soroban vectors (`vectors/soroban/`, with the host's own tests transcribed in `vectors/soroban/seed/`), the Lean generator that computes them (`generator/`), the Rust runner (`runner/`) and the host harness (`host/`, one crate per host version sharing `host/src` and `host/tests`: `p30` in the workspace, `p29` a workspace of its own with its own lock). |
 | `formal/` | The Lean package: `Model/`, `Vocab/`, `Soroban/`, `Extracted/` (generated), `Equiv/`, `Theorems/` and `Axioms.lean`. |
 | `tools/extract.sh` | Runs Charon and Aeneas on `crates/rule-eval`. |
 | `tools/check-claims`, `tools/tests/` | The claim-ledger checker and its self-tests. |

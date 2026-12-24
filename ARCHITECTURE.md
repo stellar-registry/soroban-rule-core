@@ -70,7 +70,7 @@ contract shells (Perch's account, the grant signer)
   ├── rule-eval            pure evaluator, no dependencies
   └── soroban-facade       SDK subset as plain data; converts contexts for rule-eval
         ├── rule-eval
-        └── soroban-sdk 29 (feature `sdk`, the real implementation)
+        └── soroban-sdk 30 (feature `sdk`, the real implementation)
 ```
 
 - `crates/rule-eval` depends on nothing: no crates, and no `std` (it uses only `core` and `alloc`). It holds the evaluator and the lowering of Perch's documents ([where the lowering lives](#where-the-lowering-lives)).
@@ -825,9 +825,9 @@ rule. Perch runs them in M6.
 `crates/soroban-facade` gives contract shells the part of soroban-sdk they
 use as plain data and two small interfaces, and `formal/RuleCore/Soroban/`
 models what they rely on from soroban-env-host 29.0.1. The facade's real
-implementation builds against soroban-sdk 29.0.1, which fixes
-soroban-env-host 29.0.1 and stellar-xdr 28.0.0 (protocol 29): the protocol
-mainnet runs, and the SDK Perch moves to as the first step of M6. A shell
+implementation builds against soroban-sdk 30.1.0, which fixes
+soroban-env-host 30.0.1 and stellar-xdr 30.0.0 (protocol 30): the SDK Perch
+moves to as the first step of M6. A shell
 passes the facade its SDK's `Env`, so a shell and the facade share one SDK
 major.
 
@@ -940,11 +940,11 @@ named `harness`:
 
 | Entry | SDK | Host | Protocol | Lock | Through |
 | --- | --- | --- | --- | --- | --- |
-| `p29` | soroban-sdk 29.0.1 | soroban-env-host 29.0.1 | 29 | the workspace's, shared with the facade | the facade's real implementation (`facade`, on by default), and the SDK directly (`--no-default-features`) |
-| `p30` | soroban-sdk 30.0.0-rc.1 | soroban-env-host 30.0.0 | 30 | its own (`[workspace]` in its `Cargo.toml`) | the SDK directly |
+| `p30` | soroban-sdk 30.1.0 | soroban-env-host 30.0.1 | 30 | the workspace's, shared with the facade | the facade's real implementation (`facade`, on by default), and the SDK directly (`--no-default-features`) |
+| `p29` | soroban-sdk 29.0.1 | soroban-env-host 29.0.1 | 29 | its own (`[workspace]` in its `Cargo.toml`) | the SDK directly |
 
 A crate whose SDK is not the facade's leaves `facade` off, since the facade's
-real implementation takes soroban-sdk 29.0.1's `Env`. Running `p29` both ways
+real implementation takes soroban-sdk 30.1.0's `Env`. Running `p30` both ways
 separates a facade difference from a host difference: the two SDK runs differ
 only in the host. Each crate names `soroban-env-host` at the version its SDK
 fixes, so the harness can turn the host's diagnostic events off (they are no
@@ -954,11 +954,11 @@ record of the authorizations panics, on both hosts). Neither entry needs a
 `cfg` gate in the shared source or a lock pin beyond its SDK.
 
 `host.yml` runs three checks on every pull request and push to `main`, each
-with no condition and no allowed failure: `Host 29.0.1 (facade)`,
-`Host 29.0.1 (SDK)` and `Host 30.0.0 (SDK)`. Each lints the harness with
+with no condition and no allowed failure: `Host 30.0.1 (facade)`,
+`Host 30.0.1 (SDK)` and `Host 29.0.1 (SDK)`. Each lints the harness with
 clippy and replays every Soroban vector, seed traces included. Every vector
 agrees on both hosts: no host behaviour the vectors exercise changed from
-29.0.1 to 30.0.0.
+29.0.1 to 30.0.1.
 
 ### The host's own tests
 
@@ -1010,7 +1010,7 @@ and source-account credentials (only contract accounts authenticate);
 context is data the facade reads); executable tags (CAP-85), which the facade
 refuses; a muxed key in instance storage, which host 29.0.1 refuses only when
 it writes the instance back at the end of the call; and every protocol but
-29 (the vectors also run on host 30.0.0, which tests the models at protocol
+29 (the vectors also run on host 30.0.1, which tests the models at protocol
 30 as far as they reach). The vectors stay inside this domain
 (`Trace.inDomain`): contract accounts, valid symbols, maps keyed in the host's
 order, and transactions within 16 ledgers, so temporary entries and used
@@ -1021,15 +1021,15 @@ nonces stay live.
 A model is only as current as the host version it is tested against. As
 built:
 
-- one pin, soroban-sdk 29.0.1 with soroban-env-host 29.0.1 (protocol 29, the protocol mainnet runs), which the facade and the shells build against;
-- the same vectors on a window of two hosts, the pin's and the next release's (29.0.1 and 30.0.0, `host.yml`), so a host change shows as a failing check before the network adopts it, since stellar-core releases a host before the network votes its protocol in;
-- the host's own authorization and storage tests of the pin's release, transcribed once as seed traces ([above](#the-hosts-own-tests));
+- one pin, soroban-sdk 30.1.0 with soroban-env-host 30.0.1 (protocol 30), which the facade and the shells build against;
+- the same vectors on a window of two hosts, the pin's and the previous release's (30.0.1 and 29.0.1, `host.yml`); with a next release in the window instead, a host change shows as a failing check before the network adopts it, since stellar-core releases a host before the network votes its protocol in;
+- the host's own authorization and storage tests of 29.0.1, the release the models are written from, transcribed once as seed traces ([above](#the-hosts-own-tests));
 - models parameterised by protocol only when a theorem must hold across a protocol change.
 
 A bump is a pull request, and it must pass every check:
 
-- **Moving the window** (a new next release, such as 31.x): add `conformance/host/p31` as a copy of `p30` with its package name, its SDK and host pins and a fresh `Cargo.lock` (`cargo generate-lockfile`), add its entry to `host.yml`'s matrix, and drop the oldest entry that is not the pin. A pre-release SDK becomes the release by changing the pin in place. If a vector fails on the new entry, the pull request reports it as a host behaviour change against the pinned protocol's models; the vector and the model stay as they are until the pin moves.
-- **Moving the pin** (the network's protocol advances): point the facade, `p29`'s successor and the workspace lock at the new SDK, read the host's history between the two releases for the files the models are written from, and record each change and its effect on the models, as below. A failing vector means changing the model and its proofs, or not moving. Transcribe the new release's tests as a diff of the five test files against the transcribed release, with the coverage updated.
+- **Moving the window** (a new next release, such as 31.x): add `conformance/host/p31` as a copy of `p29` with its package name, its SDK and host pins and a fresh `Cargo.lock` (`cargo generate-lockfile`), add its entry to `host.yml`'s matrix, and drop the oldest entry that is not the pin. A pre-release SDK becomes the release by changing the pin in place. If a vector fails on the new entry, the pull request reports it as a host behaviour change against the pinned protocol's models; the vector and the model stay as they are until the pin moves.
+- **Moving the pin** (the network's protocol advances): point the facade, `p30`'s successor and the workspace lock at the new SDK, read the host's history between the two releases for the files the models are written from, and record each change and its effect on the models, as below. A failing vector means changing the model and its proofs, or not moving. Transcribe the new release's tests as a diff of the five test files against the transcribed release, with the coverage updated.
 
 #### The host changes of protocol 30
 
@@ -1044,7 +1044,14 @@ and storage are the same source.
 | ML-DSA signature verification and its cost types (`crypto/ml_dsa.rs`, `budget.rs`) | None | New host functions no model uses. |
 | testutils' default ledger protocol 30 | None | The entry runs at protocol 30 (`the_host_runs_the_pinned_protocol`). |
 
-Every vector, the seed traces included, agrees on 30.0.0.
+soroban-env-host 30.0.1 against 30.0.0 changes metering only: cost-model
+constants (`budget.rs`), and charges to the shadow budget for the clones and
+XDR the recording mode makes (`auth.rs`, `e2e_invoke.rs`,
+`host/metered_clone.rs`, `host/declared_size.rs`). The enforcing path's
+matching, rollback and storage are the same source, and resources and the
+recording mode are not modelled, so no model changes.
+
+Every vector, the seed traces included, agrees on 30.0.0 and on 30.0.1.
 
 #### The host changes of protocols 28 and 29
 
@@ -1109,7 +1116,7 @@ decided here.
 
 ### M6: adoption
 
-Perch first moves to soroban-sdk 29, the facade's SDK, on its own fork. It
+Perch first moves to soroban-sdk 30, the facade's SDK, on its own fork. It
 then moves its pure rule check behind `rule-eval` in small pull requests, and
 adds what [Milestone 4](#what-perch-adds-in-m6) leaves to it.
 Each one is pinned by a differential test against Perch's current behaviour:

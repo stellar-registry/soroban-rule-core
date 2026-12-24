@@ -73,8 +73,8 @@ for a larger run outside the committed vectors:
 ```sh
 lake exe gen-vectors /tmp/vectors --seed 7 --count 5000 --cap-count 5000 --auth-count 5000 --budget-count 5000 --doc-count 5000 --storage-count 1000 --host-count 2000
 CONFORMANCE_VECTORS=/tmp/vectors cargo test -p rule-eval-conformance
-CONFORMANCE_VECTORS=/tmp/vectors cargo test -p soroban-host-p29
-CONFORMANCE_VECTORS=/tmp/vectors cargo test --manifest-path host/p30/Cargo.toml
+CONFORMANCE_VECTORS=/tmp/vectors cargo test -p soroban-host-p30
+CONFORMANCE_VECTORS=/tmp/vectors cargo test --manifest-path host/p29/Cargo.toml
 ```
 
 The randomized cases use SplitMix64, written out in `Conformance/Random.lean`,
@@ -173,16 +173,16 @@ top of the directory; the other kinds sit in `authorize`, `budget`, `caps`,
 ## Running them against the host
 
 ```sh
-cargo test --locked --manifest-path host/p29/Cargo.toml
-cargo test --locked --manifest-path host/p29/Cargo.toml --no-default-features
 cargo test --locked --manifest-path host/p30/Cargo.toml
+cargo test --locked --manifest-path host/p30/Cargo.toml --no-default-features
+cargo test --locked --manifest-path host/p29/Cargo.toml
 ```
 
-`host/p29` is the harness at the pin, soroban-sdk 29.0.1 with
-soroban-env-host 29.0.1 and stellar-xdr 28.0.0 (protocol 29), and a
-workspace member. `host/p30` is the harness at the next release,
-soroban-sdk 30.0.0-rc.1 with soroban-env-host 30.0.0 and stellar-xdr 30.0.0
-(protocol 30), a workspace of its own with its own lock. Their tests
+`host/p30` is the harness at the pin, soroban-sdk 30.1.0 with
+soroban-env-host 30.0.1 and stellar-xdr 30.0.0 (protocol 30), and a
+workspace member. `host/p29` is the harness at the previous release,
+soroban-sdk 29.0.1 with soroban-env-host 29.0.1 and stellar-xdr 28.0.0
+(protocol 29), a workspace of its own with its own lock. Their tests
 (`host/tests/host.rs`) replay the value vectors, the storage traces, the host
 traces and the seed traces on the host, through soroban-sdk's testutils with enforcing
 authorization (`set_auths`, not `mock_all_auths`), and compare outcomes,
@@ -190,12 +190,12 @@ events and storage, not error codes: every refusal reaches the caller as the
 same host error whatever its cause. Every contract a trace names is a native
 contract that runs what the trace says: before each call the harness hands the
 callee the body the trace gives it. With the `facade` feature, on by default
-in `p29`, its storage, `require_auth` and reading of `__check_auth`'s contexts
+in `p30`, its storage, `require_auth` and reading of `__check_auth`'s contexts
 go through `soroban-facade`'s real implementation; without it, through the SDK
-directly, as in `p30`, whose SDK is not the facade's. They also read every context vector
+directly, as in `p29`, whose SDK is not the facade's. They also read every context vector
 with the SDK's `auth::Context`, which must read exactly the vectors the model
 reads and write them back as the same XDR. `.github/workflows/host.yml` runs
-three entries: `p29` with the facade, `p29` without it and `p30`. A crate for
+three entries: `p30` with the facade, `p30` without it and `p29`. A crate for
 another host version is a directory beside these, named
 `soroban-host-p<protocol>` with its library named `harness`, with its own
 `Cargo.toml` (holding an empty `[workspace]`) and `Cargo.lock` naming

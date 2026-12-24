@@ -238,8 +238,8 @@ and they are part of the specification, as the denotations are. The theorems
 in `RuleCore.Theorems.Soroban` are about the models; that they describe the
 host rests on the models, and nothing proves the models equal to the host.
 The host harness tests them against the host on every change
-([the host harness](#the-host-harness)), at the pin, soroban-env-host 29.0.1,
-and at the next release, 30.0.0, with the model's own vectors and with the
+([the host harness](#the-host-harness)), at the pin, soroban-env-host 30.0.1,
+and at the previous release, 29.0.1, with the model's own vectors and with the
 host's own authorization and storage tests transcribed into the same form
 (`conformance/vectors/soroban/seed`, whose `coverage.json` lists each host test
 the models leave out and why).
@@ -251,21 +251,21 @@ The models leave out, and nothing here tests:
 - Stellar accounts' ed25519 signatures, source-account credentials, `require_auth` inside `__check_auth`, `require_auth_for_args`, `authorize_as_current_contract` and contract creation as a call (a creation context is modelled, and the facade reads it, as data);
 - a key holding a muxed address in instance storage, which host 29.0.1 refuses only when it writes the instance back at the end of the call (the facade refuses every such key at once);
 - executable tags (CAP-85), which the host takes as values and treats apart as storage keys, and which the facade refuses as keys and as values;
-- every protocol but 29. The vectors also run on soroban-env-host 30.0.0 (protocol 30), which tests the models there as far as the vectors reach; nothing models a change between protocols.
+- every protocol but 29. The vectors also run on soroban-env-host 30.0.1 (protocol 30), which tests the models there as far as the vectors reach; nothing models a change between protocols.
 
 ## soroban-sdk and soroban-env-host
 
 `crates/soroban-facade`'s real implementation and the host harness build
-against soroban-sdk 29.0.1, which fixes soroban-env-host 29.0.1 and
-stellar-xdr 28.0.0 (protocol 29, the protocol mainnet runs), as `Cargo.lock`
-records. The harness also builds, in `conformance/host/p30`, against
-soroban-sdk 30.0.0-rc.1, which fixes soroban-env-host 30.0.0 and stellar-xdr
-30.0.0 (protocol 30, the next), as that crate's own `Cargo.lock` records.
+against soroban-sdk 30.1.0, which fixes soroban-env-host 30.0.1 and
+stellar-xdr 30.0.0 (protocol 30), as `Cargo.lock` records. The harness also
+builds, in `conformance/host/p29`, against soroban-sdk 29.0.1, which fixes
+soroban-env-host 29.0.1 and stellar-xdr 28.0.0 (protocol 29, the previous),
+as that crate's own `Cargo.lock` records.
 
 | Host tested | SDK | stellar-xdr | Protocol | Through |
 | --- | --- | --- | --- | --- |
-| soroban-env-host 29.0.1 | soroban-sdk 29.0.1 | 28.0.0 | 29 | the facade's real implementation, and the SDK directly |
-| soroban-env-host 30.0.0 | soroban-sdk 30.0.0-rc.1 | 30.0.0 | 30 | the SDK directly |
+| soroban-env-host 30.0.1 | soroban-sdk 30.1.0 | 30.0.0 | 30 | the facade's real implementation, and the SDK directly |
+| soroban-env-host 29.0.1 | soroban-sdk 29.0.1 | 28.0.0 | 29 | the SDK directly |
 
 The harness drives each host through
 soroban-sdk's testutils: native test contracts (`ContractFunctionSet`),
@@ -274,18 +274,20 @@ within a transaction and enforcing authorization with the host function
 stellar-core calls (`e2e_invoke::invoke_host_function`), and it is trusted to
 behave as that path does for what the vectors exercise. A contract built at
 the pin runs on the host the network's protocol selects, which is why the
-vectors run on the next host as well as the pin's.
+vectors run on a second host as well as the pin's: the previous release's,
+the host the models are written from.
 
 Building the facade's real implementation for `wasm32v1-none` outside
-stellar-cli needs `SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2` set,
-which CI sets for that build alone: soroban-sdk 29 refuses a wasm build
-without it, since it relies on the build system to shake a contract's spec.
+stellar-cli needs `STELLAR_CLI_VERSION` set to a version of major 30 or
+later, which CI sets for that build alone: soroban-sdk 30 refuses a wasm
+build without it, since it relies on the build system to shake a contract's
+spec.
 The facade exports no contract functions; a shell builds through stellar-cli.
 
 ### SDK items the real implementation calls
 
 `SdkHost` (`crates/soroban-facade/src/sdk.rs`) is the only code in the
-repository that calls the SDK. At soroban-sdk 29.0.1 it calls:
+repository that calls the SDK. At soroban-sdk 30.1.0 it calls:
 
 | Item | Use |
 | --- | --- |

@@ -4,7 +4,7 @@ members = [
     "crates/rule-eval",
     "crates/soroban-facade",
     "conformance/runner",
-    "conformance/host/p29",
+    "conformance/host/p30",
 ]
 
 [workspace.package]

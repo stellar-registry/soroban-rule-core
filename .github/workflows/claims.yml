@@ -29,7 +29,7 @@ jobs:
         run: uv run --script tools/tests/check_claims_test.py
 
       # The checker lists the tests of the repository's workspace and of each
-      # host entry with its own lock (conformance/host/p30) with the toolchain
+      # host entry with its own lock (conformance/host/p29) with the toolchain
       # that rust-toolchain.toml pins.
       - name: Install the pinned toolchain
         run: rustup toolchain install
@@ -38,7 +38,7 @@ jobs:
         with:
           workspaces: |
             . -> target
-            conformance/host/p30 -> target
+            conformance/host/p29 -> target
 
       - name: Check claims.yaml
         run: uv run --script tools/check-claims
